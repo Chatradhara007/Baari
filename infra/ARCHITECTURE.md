@@ -49,6 +49,22 @@ curl "$API/evidence"              # 1,000-seed study; add ?runs=1 for the per-se
 ```
 `$API` is the `ApiUrl` stack output. Deploy: push to `main`, or `cd infra && sam build && sam deploy --config-env dev`.
 
+## Recording the phone demo
+The default live run (40x) is right for the dashboard but too fast to film a phone: a turn would last
+seconds. The `demo` preset runs the same evening at 5x.
+1. On the phone, open the bot and send `/join DT-07`, then pick a comfort level (20 °C gets an early turn).
+   Optionally send `/cold` to move up the queue.
+2. Start the run:
+   ```bash
+   curl -X POST "$API/live/start" -H 'content-type: application/json' -d '{"preset": "demo"}'
+   ```
+   The 2-hour evening then takes 24 real minutes (one simulated step every 2 s).
+3. Keep the dashboard and the phone in one shot. The grant message gives the turn length in real time,
+   computed from the run: `turnSimMin / timeScale` (Baari rotates a turn after 20 simulated minutes, which is
+   about 4 real minutes at 5x). Press [Switched on]; `/status` shows the place in the queue.
+4. Check `GET /runs/{runId}`: `timeScale` there is the speed the run really used. Every number on screen is
+   simulated except the phone's own home, which is labelled `source: "real"`.
+
 ## How to read the evidence
 Use the 30% adoption row first: Baari still protects the transformer when only some homes follow it. At full adoption a plain round robin is as safe on trips, so read **trips together with minutes above rating and life lost**: round robin at partial adoption can avoid a trip while running the transformer above its rating for a long time.
 

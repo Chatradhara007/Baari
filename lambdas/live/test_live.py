@@ -196,3 +196,37 @@ def test_start_and_get_run_keep_the_label(tmp_path, monkeypatch):
     assert run["scenarioName"] == "srinagar-night"
     assert run["provenance"] == scenarios.SRINAGAR_PROVENANCE
     assert run["weather"]["meanC"] == run["scenario"]["tempC"] == wf.COLDEST_MEAN
+
+
+def test_demo_preset_runs_at_5x_and_default_is_unchanged():
+    default = live.build_request({})
+    assert (default["timeScale"], default["tickSeconds"], default["stepsPerTick"]) == (40.0, 1, 4)
+    assert "preset" not in default
+    demo = live.build_request({"preset": "demo"})
+    assert demo["preset"] == "demo" and demo["timeScale"] == 5.0
+    # 10 s steps can't run 5x on 1 s ticks: one step every 2 s instead.
+    assert (demo["tickSeconds"], demo["stepsPerTick"]) == (2, 1)
+    assert live.build_request({"preset": "demo", "timeScale": 20})["timeScale"] == 20.0  # request wins
+    with pytest.raises(ValueError):
+        live.build_request({"preset": "slowmo"})
+
+
+def test_clock_reports_the_speed_it_really_runs():
+    for asked in (1, 2, 3, 5, 7, 10, 25, 40, 60, 120, 500):
+        tick_s, steps, real = live.clock(float(asked), 10.0)
+        assert isinstance(tick_s, int) and tick_s >= 1 and steps >= 1
+        assert real == steps * 10.0 / tick_s
+        assert 120 * 60 / 10 / steps <= 720  # Step Functions history stays far under its limit
+    assert live.clock(5.0, 10.0)[2] == 5.0 and live.clock(1.0, 10.0)[2] == 1.0
+
+
+def test_demo_grant_events_carry_turn_length_and_speed():
+    state, sent = live.init(live.build_request({"preset": "demo", "worlds": ["baari"]})), []
+    while not any(p.get("type") == "grant" for p in sent):
+        state = live.tick(state, publish=lambda t, p: sent.append(p))
+    from sim.policies import Baari
+
+    grant = next(p for p in sent if p.get("type") == "grant")
+    assert grant["turnSimMin"] == Baari.max_on_min and grant["timeScale"] == 5.0
+    status = [p for p in sent if "state" in p]
+    assert status[-1]["timeScale"] == 5.0
