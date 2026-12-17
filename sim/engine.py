@@ -210,10 +210,16 @@ class Evening:
     def frame(self) -> dict:
         """Telemetry payload body for baari/dt/{dtId}/telemetry (see docs/contracts.md)."""
         s = self.street
+        # granted / queuePos are null for policies that never hand out turns (uncontrolled, stagger,
+        # round robin): there is no grant to show, which is different from "not granted".
         granted = getattr(self.policy, "granted", None)
+        queue = getattr(self.policy, "queue_pos", None)
         homes = [
             {"id": s.ids[i], "tIn": round(float(self.t_in[i]), 2), "heaterOn": bool(self.heater_on[i]),
-             "granted": bool(granted[i]) if granted is not None else None, "source": s.source(i)}
+             "want": bool(self.wants[i]),
+             "granted": bool(granted[i]) if granted is not None else None,
+             "queuePos": int(queue[i]) or None if queue is not None else None,
+             "source": s.source(i)}
             for i in range(s.n)
         ]
         return {
@@ -252,7 +258,8 @@ class Evening:
             ev.tr[key] = np.asarray(_dec(val), dtype=ev.tr[key].dtype)
         if hasattr(ev.policy, "load_state"):
             ev.policy.load_state({key: _dec(val) for key, val in snap["policy"].items()})
-        ev.events = []
+        if ev.k > 0:  # before the first step, keep the t=0 power_restored event made in __init__
+            ev.events = []
         return ev
 
 

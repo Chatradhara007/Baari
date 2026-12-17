@@ -217,10 +217,12 @@ def tick(req: dict, context: object = None, publish: Publish | None = None) -> d
     ts = _now()
     for world, snap in req["state"].items():
         ev = Evening.restore(street, sc, world, snap)
-        first = ev.k == 0
-        ev.run(max_steps=req["stepsPerTick"])
-        if first:
+        if ev.k == 0:
+            # The moment power comes back: a frame at simMin 0, before any heater has switched on.
+            out.append((f"baari/dt/{dt_id}/telemetry",
+                        {"ts": ts, "seq": 0, "runId": run_id, "source": "sim", "world": world, **ev.frame()}))
             ev.events = [{"type": "power_cut", "tMin": 0.0, "reason": f"{sc.cut_hours:g} h cut ends"}] + ev.events
+        ev.run(max_steps=req["stepsPerTick"])
         frame = ev.frame()
         out.append((f"baari/dt/{dt_id}/telemetry",
                     {"ts": ts, "seq": ev.k, "runId": run_id, "source": "sim", "world": world, **frame}))

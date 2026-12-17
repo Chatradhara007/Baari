@@ -114,3 +114,14 @@ def test_state_machine_marks_failed_runs():
         assert states[name]["Catch"][0]["Next"] == "MarkFailed"
     assert states["MarkFailed"]["Next"] == "Failed"
     assert states["Failed"]["Type"] == "Fail"
+
+
+def test_first_tick_sends_a_frame_at_power_restore():
+    state = live.init(live.build_request({}))
+    sent = []
+    live.tick(state, publish=lambda t, p: sent.append((t, p)))
+    for world in state["worlds"]:
+        frames = [p for t, p in sent if t.endswith("/telemetry") and p["world"] == world]
+        assert frames[0]["simMin"] == 0.0 and frames[0]["powerOn"]
+        kinds = [p["type"] for t, p in sent if t.endswith("/event") and p["world"] == world]
+        assert kinds[:2] == ["power_cut", "power_restored"]
