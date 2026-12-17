@@ -177,3 +177,11 @@ def test_frame_has_want_and_queue_positions():
     plain = Evening(street, sc, "uncontrolled")
     plain.run(max_steps=3)
     assert all(h["granted"] is None and h["queuePos"] is None for h in plain.frame()["homes"])
+
+
+def test_grant_events_carry_the_numbers_behind_the_reason():
+    sc = Scenario()
+    ev = Evening(generate_street(sc), sc, "baari")
+    ev.run(max_steps=2)
+    grants = [e for e in ev.events if e["type"] == "grant"]
+    assert grants and all({"tInC", "deficitC", "waitedMin"} <= set(e) for e in grants)

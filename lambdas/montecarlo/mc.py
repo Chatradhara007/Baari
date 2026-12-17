@@ -137,14 +137,16 @@ def evidence(event: dict, context: object = None, ddb=None) -> dict:
                         ConsistentRead=True).get("Item")
     if not item:
         return _resp(404, {"error": f"study {study_id} not found"})
-    return _resp(200, {
+    body = {
         "source": "sim",
         "studyId": study_id,
         "seeds": int(item["seeds"]["N"]),
         "table": json.loads(item["table"]["S"]),
         "byAdoption": json.loads(item["byAdoption"]["S"]) if "byAdoption" in item else {},
-        "runs": json.loads(item["runs"]["S"]),
-    })
+    }
+    if params.get("runs") in ("1", "true"):  # the per-seed list is ~55 KB for 1,000 seeds: opt in
+        body["runs"] = json.loads(item["runs"]["S"])
+    return _resp(200, body)
 
 
 def _latest_study(ddb, table: str) -> str | None:

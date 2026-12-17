@@ -146,3 +146,12 @@ def test_voice_is_synthesised_once(env):
     for _ in range(3):
         notify.handler({"type": "grant", "homeId": bot.home_id_for(1), "dtId": "DT-07", "reason": ""})
     assert notify.deps._polly.n == 1
+
+
+def test_grant_message_uses_event_numbers_when_present():
+    from messages import grant
+
+    ev = {"tInC": 10.5, "deficitC": 5.5, "waitedMin": 40}
+    text = grant("granted: raw reason", ev)
+    assert "10.5 °C" in text and "5.5 °C below" in text and "40 min" in text and "raw reason" not in text
+    assert "granted: raw reason" in grant("granted: raw reason")  # old events still work

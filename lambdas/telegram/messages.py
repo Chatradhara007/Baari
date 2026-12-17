@@ -23,9 +23,17 @@ def joined(home_id: str, dt_label: str, lo: int) -> str:
             "/cold if someone at home is too cold; /leave to stop.")
 
 
-def grant(reason: str) -> str:
+def grant(reason: str, event: dict | None = None) -> str:
+    ev = event or {}
+    if all(k in ev for k in ("tInC", "deficitC", "waitedMin")):
+        why = (f"Your room is {ev['tInC']:g} °C, {ev['deficitC']:g} °C below your comfort level; "
+               f"you waited {ev['waitedMin']:g} min.\n"
+               f"आपका कमरा {ev['tInC']:g} °C है, आपकी सुविधा से {ev['deficitC']:g} °C कम; "
+               f"आपने {ev['waitedMin']:g} मिनट इंतज़ार किया।")
+    else:
+        why = reason
     return (f"Your turn: switch your heater on now (valid {TURN_VALID_MIN} min).\n"
-            f"आपकी बारी: अभी हीटर चालू करें ({TURN_VALID_MIN} मिनट तक)।\n\n{reason}")
+            f"आपकी बारी: अभी हीटर चालू करें ({TURN_VALID_MIN} मिनट तक)।\n\n{why}")
 
 
 GRANT_VOICE_HI = "आपकी बारी आ गई है। अभी अपना हीटर चालू करें।"
