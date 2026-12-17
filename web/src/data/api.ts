@@ -1,0 +1,111 @@
+/**
+ * Client for the Baari HTTP API (docs/contracts.md). The base URL comes from VITE_API_BASE
+ * (e.g. the API Gateway URL, or http://127.0.0.1:8787 for `npm run api`). Responses are
+ * checked against the contract before the UI sees them.
+ */
+import { WORLDS, type Source, type World } from "./telemetry";
+
+export const API_BASE: string | undefined = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, "") || undefined;
+
+/** The /whatif fields the UI sends. All optional in the contract; the server clamps them. */
+export interface WhatifRequest {
+  tempC: number;
+  cutHours: number;
+  adoptionPct: number;
+  homes: number;
+  ratedKva: number;
+  seed: number;
+}
+
+/** Contract input ranges for the form (docs/contracts.md, POST /whatif). */
+export const WHATIF_RANGES: Record<keyof WhatifRequest, { min: number; max: number; step: number }> = {
+  tempC: { min: -15, max: 10, step: 0.5 },
+  cutHours: { min: 0.5, max: 12, step: 0.5 },
+  adoptionPct: { min: 0, max: 100, step: 5 },
+  homes: { min: 1, max: 300, step: 1 },
+  ratedKva: { min: 10, max: 1000, step: 1 },
+  seed: { min: 0, max: 1_000_000, step: 1 },
+};
+
+export interface PolicyMetrics {
+  peakPct: number;
+  overloadMin100: number;
+  overloadMin150: number;
+  trips: number;
+  firstTripMin: number | null;
+  peakHotSpotC: number;
+  lossOfLifeMin: number;
+  minIndoorC: number;
+  maxWaitMin: number;
+  lastHomeWarmMin: number | null;
+  homesNeverWarm: number;
+}
+
+export interface WhatifResponse {
+  source: Source;
+  scenario: Record<string, unknown>;
+  elapsedMs: number;
+  policies: Partial<Record<World, { metrics: PolicyMetrics }>>;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const numOrNull = (v: unknown) => v === null || isNum(v);
+
+function isMetrics(v: unknown): v is PolicyMetrics {
+  if (!isObj(v)) return false;
+  const nums = ["peakPct", "overloadMin100", "overloadMin150", "trips", "peakHotSpotC", "lossOfLifeMin", "minIndoorC", "maxWaitMin", "homesNeverWarm"];
+  return nums.every((k) => isNum(v[k])) && numOrNull(v.firstTripMin) && numOrNull(v.lastHomeWarmMin);
+}
+
+export function parseWhatif(raw: unknown): WhatifResponse {
+  if (!isObj(raw)) throw new Error("response is not a JSON object");
+  if (raw.source !== "sim" && raw.source !== "real") throw new Error("response has no valid source field");
+  if (!isObj(raw.policies)) throw new Error("response has no policies");
+  const policies: WhatifResponse["policies"] = {};
+  for (const w of WORLDS) {
+    const p = raw.policies[w];
+    if (p === undefined) continue;
+    if (!isObj(p) || !isMetrics(p.metrics)) throw new Error(`policies.${w}.metrics does not match the contract`);
+    policies[w] = { metrics: p.metrics };
+  }
+  if (!Object.keys(policies).length) throw new Error("response has no known policies");
+  return {
+    source: raw.source,
+    scenario: isObj(raw.scenario) ? raw.scenario : {},
+    elapsedMs: isNum(raw.elapsedMs) ? raw.elapsedMs : NaN,
+    policies,
+  };
+}
+
+const TIMEOUT_MS = 30_000;
+
+/** POST /whatif. Throws an Error with a message fit to show the user. */
+export async function postWhatif(req: WhatifRequest, signal?: AbortSignal): Promise<WhatifResponse> {
+  if (!API_BASE) throw new Error("VITE_API_BASE is not set: add it to web/.env.local (see web/.env.example)");
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/whatif`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(req),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    if (timeout.aborted) throw new Error(`no answer from ${API_BASE} in ${TIMEOUT_MS / 1000} s`);
+    throw new Error(`cannot reach ${API_BASE} (${e instanceof Error ? e.message : String(e)})`);
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    // Handled below: a non-JSON body is an error either way.
+  }
+  if (!res.ok) {
+    const msg = isObj(body) && typeof body.error === "string" ? body.error : res.statusText;
+    throw new Error(`HTTP ${res.status}: ${msg}`);
+  }
+  return parseWhatif(body);
+}
