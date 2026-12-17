@@ -84,3 +84,17 @@ def aggregate(records: list[dict]) -> dict:
         p: {m: summarise([r["metrics"][p].get(m) for r in records]) for m in METRIC_NAMES}
         for p in policies
     }
+
+
+def aggregate_by_adoption(records: list[dict]) -> dict:
+    """{"100": {policy: {metric: {mean, p05, p95}}, "n": seeds}, "60": ...}.
+
+    At 0% adoption Baari is the same as uncontrolled, so blending adoption levels hides its
+    effect; the evidence page leads with the 100% row and shows how results fall with adoption.
+    """
+    out = {}
+    for level in ADOPTION_LEVELS:
+        group = [r for r in records if float(r["scenario"]["adoptionPct"]) == level]
+        if group:
+            out[f"{level:g}"] = {"n": len(group), "table": aggregate(group)}
+    return out
