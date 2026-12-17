@@ -4,6 +4,10 @@ import { ACESFilmicToneMapping, DirectionalLight, FogExp2, SRGBColorSpace, Vecto
 import { useWorldFrame } from "../data/store";
 import { Houses } from "./Houses";
 import { Infra } from "./Infra";
+import { Live } from "./Live";
+import { Snow } from "./Snow";
+import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import { createKitMaterials, disposeKitMaterials } from "./kit/materials";
 import { STREET_SEED } from "./rng";
 import type { World } from "../data/telemetry";
@@ -60,7 +64,7 @@ function Ground() {
 function Moon() {
   const scene = useThree((st) => st.scene);
   const light = useMemo(() => {
-    const l = new DirectionalLight("#9DB7E0", 0.5);
+    const l = new DirectionalLight("#9DB7E0", 0.35); // dim moon
     l.position.set(40, 30, -20);
     l.target.position.set(30, 0, 0);
     l.castShadow = true;
@@ -85,7 +89,8 @@ function Built({ world }: { world: World }) {
   return (
     <>
       <Houses mats={mats} />
-      <Infra mats={mats} world={world} />
+      <Infra mats={mats} />
+      <Live world={world} />
     </>
   );
 }
@@ -110,12 +115,29 @@ export const BUDGET = { calls: 150, triangles: 150_000 } as const;
 /** Writes last frame's draw calls and triangles to <body data-*> for the shot script. */
 function BudgetProbe() {
   const gl = useThree((s) => s.gl);
+  // The composer renders several passes per frame, so count them all: reset once per frame.
+  useEffect(() => {
+    gl.info.autoReset = false;
+    return () => void (gl.info.autoReset = true);
+  }, [gl]);
   useFrame(() => {
     const { calls, triangles } = gl.info.render;
     document.body.dataset.drawCalls = String(calls);
     document.body.dataset.triangles = String(triangles);
-  });
+    gl.info.reset();
+  }, -1);
   return null;
+}
+
+/** Bloom on HDR emissives only (threshold 1: windows heating, lamps, sparks), vignette, ACES. */
+function Post() {
+  return (
+    <EffectComposer multisampling={4}>
+      <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.2} intensity={0.9} radius={0.7} />
+      <Vignette offset={0.3} darkness={0.55} />
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+    </EffectComposer>
+  );
 }
 
 /** Marks the page ready for the screenshot script once the first frames have drawn. */
@@ -161,13 +183,15 @@ export function Street({ world = "baari" }: { world?: World }) {
       }}
     >
       <HeroCamera />
-      <hemisphereLight args={["#1B2A3A", "#0D1218", 0.6]} />
+      <hemisphereLight args={["#1B2A3A", "#0D1218", 0.5]} />
       {/* Debug only: `?bright` adds fill light to inspect models. */}
       {new URLSearchParams(location.search).has("bright") && <ambientLight intensity={2.5} />}
       <Moon />
       <Ground />
       <Lots />
       <Built world={world} />
+      <Snow />
+      <Post />
       <BudgetProbe />
       <ReadyFlag />
     </Canvas>
