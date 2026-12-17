@@ -42,6 +42,8 @@ export interface StreetRecording {
   source: Source;
   runId: string;
   dtId: string;
+  /** The scenario the engine ran (contract /whatif field names, after clamping). */
+  scenario: Record<string, unknown>;
   worlds: World[];
   frames: Partial<Record<World, StreetFrame[]>>;
   events: Partial<Record<World, SimEvent[]>>;
@@ -81,7 +83,7 @@ export function adaptFrame(f: TelemetryFrame, events: readonly SimEvent[] | unde
 export function adaptRecording(rec: Recording): StreetRecording {
   const frames: StreetRecording["frames"] = {};
   for (const w of rec.worlds) frames[w] = (rec.frames[w] ?? []).map((f) => adaptFrame(f, rec.events[w]));
-  return { source: rec.source, runId: rec.runId, dtId: rec.dtId, worlds: rec.worlds, frames, events: rec.events, durationMin: rec.durationMin };
+  return { source: rec.source, runId: rec.runId, dtId: rec.dtId, scenario: rec.scenario, worlds: rec.worlds, frames, events: rec.events, durationMin: rec.durationMin };
 }
 
 /** Latest adapted frame at or before t (same rule as frameAt, keyed by t). */

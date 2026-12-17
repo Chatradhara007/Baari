@@ -11,7 +11,9 @@
     "mock": "python3 scripts/mock_live.py",
     "shots": "SHOT_SET=states node scripts/shot.mjs",
     "shots:engine": "SHOT_SET=engine node scripts/shot.mjs",
-    "ui": "node scripts/ui-check.mjs"
+    "ui": "node scripts/ui-check.mjs",
+    "api": "python3 scripts/whatif_dev.py",
+    "whatif:check": "node scripts/whatif-check.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -20,6 +22,7 @@
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
     "three": "^0.187.0",
     "zustand": "^5.1.0"
   },

@@ -7,6 +7,7 @@ import { HoverCard } from "./ui/HoverCard";
 import { Legend } from "./ui/Legend";
 import { TxCard } from "./ui/TxCard";
 import { ViewBar } from "./ui/ViewBar";
+import { WhatIf } from "./ui/WhatIf";
 
 /**
  * Debug query params: `world` (which world the street shows), `t` (start at simMin t), `play`,
@@ -43,6 +44,7 @@ export function App() {
       <ViewBar />
       <TxCard world={world} />
       <Legend />
+      <WhatIf />
       <HoverCard world={world} />
     </>
   );
