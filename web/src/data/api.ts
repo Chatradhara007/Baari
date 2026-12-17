@@ -168,3 +168,51 @@ export async function postLiveStart(req: LiveStartRequest): Promise<string> {
   if (!isObj(body) || typeof body.runId !== "string") throw new Error("/live/start returned no runId");
   return body.runId;
 }
+
+/** One metric across the study's evenings: mean and 5th/95th percentiles (null when undefined). */
+export interface Stat {
+  mean: number | null;
+  p05: number | null;
+  p95: number | null;
+}
+/** policy -> metric -> Stat. */
+export type EvidenceTable = Record<string, Record<string, Stat>>;
+
+/** GET /evidence (docs/contracts.md): the Monte Carlo study, blended and split by adoption level. */
+export interface Evidence {
+  source: Source;
+  studyId: string;
+  seeds: number;
+  table: EvidenceTable;
+  byAdoption: Record<string, { n: number; table: EvidenceTable }>;
+}
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+function parseTable(raw: unknown, where: string): EvidenceTable {
+  if (!isObj(raw)) throw new Error(`/evidence: ${where} has no table`);
+  const out: EvidenceTable = {};
+  for (const [policy, metrics] of Object.entries(raw)) {
+    if (!isObj(metrics)) continue;
+    out[policy] = {};
+    for (const [m, s] of Object.entries(metrics)) {
+      if (isObj(s)) out[policy][m] = { mean: num(s.mean), p05: num(s.p05), p95: num(s.p95) };
+    }
+  }
+  return out;
+}
+
+export function parseEvidence(raw: unknown): Evidence {
+  if (!isObj(raw)) throw new Error("/evidence is not a JSON object");
+  if (raw.source !== "sim" && raw.source !== "real") throw new Error("/evidence has no valid source field");
+  if (typeof raw.studyId !== "string" || typeof raw.seeds !== "number") throw new Error("/evidence has no studyId or seeds");
+  const byAdoption: Evidence["byAdoption"] = {};
+  if (isObj(raw.byAdoption)) {
+    for (const [level, v] of Object.entries(raw.byAdoption)) {
+      if (isObj(v) && typeof v.n === "number") byAdoption[level] = { n: v.n, table: parseTable(v.table, `byAdoption.${level}`) };
+    }
+  }
+  return { source: raw.source, studyId: raw.studyId, seeds: raw.seeds, table: parseTable(raw.table, "table"), byAdoption };
+}
+
+export const getEvidence = async (): Promise<Evidence> => parseEvidence(await call("/evidence", { method: "GET" }, 20_000));
