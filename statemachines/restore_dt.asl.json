@@ -5,22 +5,82 @@
     "Init": {
       "Type": "Task",
       "Resource": "arn:aws:states:::lambda:invoke",
-      "Parameters": { "FunctionName": "${InitFunctionArn}", "Payload.$": "$" },
+      "Parameters": {
+        "FunctionName": "${InitFunctionArn}",
+        "Payload.$": "$"
+      },
       "OutputPath": "$.Payload",
-      "Retry": [{ "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException", "Lambda.SdkClientException"], "IntervalSeconds": 1, "MaxAttempts": 3, "BackoffRate": 2 }],
-      "Next": "Tick"
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.TooManyRequestsException",
+            "Lambda.SdkClientException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "Tick",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkFailed"
+        }
+      ]
     },
     "Tick": {
       "Type": "Task",
       "Resource": "arn:aws:states:::lambda:invoke",
-      "Parameters": { "FunctionName": "${TickFunctionArn}", "Payload.$": "$" },
+      "Parameters": {
+        "FunctionName": "${TickFunctionArn}",
+        "Payload.$": "$"
+      },
       "OutputPath": "$.Payload",
-      "Retry": [{ "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException", "Lambda.SdkClientException"], "IntervalSeconds": 1, "MaxAttempts": 3, "BackoffRate": 2 }],
-      "Next": "AllServed"
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.TooManyRequestsException",
+            "Lambda.SdkClientException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        },
+        {
+          "ErrorEquals": [
+            "States.Timeout",
+            "Lambda.Unknown"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 1
+        }
+      ],
+      "Next": "AllServed",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkFailed"
+        }
+      ]
     },
     "AllServed": {
       "Type": "Choice",
-      "Choices": [{ "Variable": "$.done", "BooleanEquals": true, "Next": "Finish" }],
+      "Choices": [
+        {
+          "Variable": "$.done",
+          "BooleanEquals": true,
+          "Next": "Finish"
+        }
+      ],
       "Default": "Wait"
     },
     "Wait": {
@@ -31,9 +91,59 @@
     "Finish": {
       "Type": "Task",
       "Resource": "arn:aws:states:::lambda:invoke",
-      "Parameters": { "FunctionName": "${FinishFunctionArn}", "Payload.$": "$" },
+      "Parameters": {
+        "FunctionName": "${FinishFunctionArn}",
+        "Payload.$": "$"
+      },
       "OutputPath": "$.Payload",
-      "End": true
+      "End": true,
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkFailed"
+        }
+      ]
+    },
+    "MarkFailed": {
+      "Type": "Task",
+      "Comment": "Record the failure on the run so GET /runs shows it instead of staying 'restoring'.",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${TableName}",
+        "Key": {
+          "PK": {
+            "S.$": "States.Format('RUN#{}', $$.Execution.Name)"
+          },
+          "SK": {
+            "S": "SUMMARY"
+          }
+        },
+        "UpdateExpression": "SET #s = :s, failedAt = :f, failure = :e",
+        "ExpressionAttributeNames": {
+          "#s": "state"
+        },
+        "ExpressionAttributeValues": {
+          ":s": {
+            "S": "failed"
+          },
+          ":f": {
+            "S.$": "$$.State.EnteredTime"
+          },
+          ":e": {
+            "S.$": "States.Format('{}: {}', $.error.Error, $.error.Cause)"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Next": "Failed"
+    },
+    "Failed": {
+      "Type": "Fail",
+      "Error": "LiveRunFailed",
+      "Cause": "See the run's failure field in DynamoDB."
     }
   }
 }

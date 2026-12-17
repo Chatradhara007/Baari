@@ -10,6 +10,7 @@ Every payload is simulated and says so (`source: "sim"`).
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -56,6 +57,20 @@ def _publish(topic: str, payload: dict) -> None:
     _client("iot-data").publish(topic=topic, qos=0, payload=json.dumps(payload, separators=(",", ":")))
 
 
+def _publish_all(messages: list[tuple[str, dict]], publish: Publish | None) -> None:
+    """Send one tick's messages. IoT publishes run in parallel: a tick can carry 70+ events and
+    sequential HTTPS calls could outrun the Lambda timeout. Injected publishers run in order."""
+    if publish is not None:
+        for topic, payload in messages:
+            publish(topic, payload)
+        return
+    from concurrent.futures import ThreadPoolExecutor
+
+    _client("iot-data")  # create once, before the threads share it
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        list(pool.map(lambda m: _publish(*m), messages))
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -64,8 +79,10 @@ def _now() -> str:
 
 def start(event: dict, context: object = None) -> dict:
     try:
-        body = json.loads(event.get("body") or "{}")
-        req = build_request(body)
+        raw = event.get("body") or "{}"
+        if event.get("isBase64Encoded"):
+            raw = base64.b64decode(raw).decode("utf-8")
+        req = build_request(json.loads(raw))
     except (ValueError, TypeError) as exc:
         return {"statusCode": 400, "headers": HEADERS, "body": json.dumps({"error": str(exc)})}
     req["realHomes"] = load_real_homes(req["dtId"])
@@ -143,7 +160,32 @@ def get_run(event: dict, context: object = None) -> dict:
             out["scenario"] = json.loads(out.get("scenario", "{}"))
         elif sk.startswith("POLICY#"):
             out["policies"][sk.split("#", 1)[1]] = json.loads(it["metrics"]["S"])
+    if out.get("state") != "done" and os.environ.get("RESTORE_SM_ARN"):
+        out["execution"] = execution_status(run_id)
     return {"statusCode": 200, "headers": HEADERS, "body": json.dumps(out, default=str)}
+
+
+def execution_arn(sm_arn: str, run_id: str) -> str:
+    return sm_arn.replace(":stateMachine:", ":execution:", 1) + ":" + run_id
+
+
+def execution_status(run_id: str) -> dict:
+    """Step Functions status for a live run that hasn't finished, so failures show in the API."""
+    sfn = _client("stepfunctions")
+    arn = execution_arn(os.environ["RESTORE_SM_ARN"], run_id)
+    try:
+        ex = sfn.describe_execution(executionArn=arn)
+        out = {"status": ex["status"], "error": ex.get("error"), "cause": (ex.get("cause") or "")[:500] or None}
+        hist = sfn.get_execution_history(executionArn=arn, reverseOrder=True, maxResults=20)["events"]
+        out["ticks"] = sum(1 for e in hist if e["type"] == "TaskStateEntered")
+        failed = next((e for e in hist if e["type"].endswith("Failed")), None)
+        if failed:
+            details = next((v for k, v in failed.items() if k.endswith("EventDetails")), {})
+            out["lastFailure"] = {"type": failed["type"], "error": details.get("error"),
+                                  "cause": (details.get("cause") or "")[:500]}
+        return out
+    except Exception as exc:  # status is a debugging aid; never fail the request for it
+        return {"status": "unknown", "error": type(exc).__name__}
 
 
 def _ddb_plain(v: dict):
@@ -166,7 +208,7 @@ def init(req: dict, context: object = None) -> dict:
 
 
 def tick(req: dict, context: object = None, publish: Publish | None = None) -> dict:
-    publish = publish or _publish
+    out: list[tuple[str, dict]] = []
     sc = Scenario.from_api(req["scenario"])
     street = _street(req, sc)
     sources = dict(zip(street.ids, street.sources or ["sim"] * street.n))
@@ -175,25 +217,28 @@ def tick(req: dict, context: object = None, publish: Publish | None = None) -> d
     ts = _now()
     for world, snap in req["state"].items():
         ev = Evening.restore(street, sc, world, snap)
-        first = ev.k == 0
-        ev.run(max_steps=req["stepsPerTick"])
-        if first:
+        if ev.k == 0:
+            # The moment power comes back: a frame at simMin 0, before any heater has switched on.
+            out.append((f"baari/dt/{dt_id}/telemetry",
+                        {"ts": ts, "seq": 0, "runId": run_id, "source": "sim", "world": world, **ev.frame()}))
             ev.events = [{"type": "power_cut", "tMin": 0.0, "reason": f"{sc.cut_hours:g} h cut ends"}] + ev.events
+        ev.run(max_steps=req["stepsPerTick"])
         frame = ev.frame()
-        publish(f"baari/dt/{dt_id}/telemetry",
-                {"ts": ts, "seq": ev.k, "runId": run_id, "source": "sim", "world": world, **frame})
+        out.append((f"baari/dt/{dt_id}/telemetry",
+                    {"ts": ts, "seq": ev.k, "runId": run_id, "source": "sim", "world": world, **frame}))
         for e in ev.events:
-            publish(f"baari/dt/{dt_id}/event", {
+            out.append((f"baari/dt/{dt_id}/event", {
                 "ts": ts, "runId": run_id, "source": sources.get(e.get("homeId"), "sim"), "world": world,
                 "simMin": e.pop("tMin"),
-                "loadKva": frame["loadKva"], "hotSpotC": frame["hotSpotC"], **e})
+                "loadKva": frame["loadKva"], "hotSpotC": frame["hotSpotC"], **e}))
         new_state[world] = ev.snapshot()
         done = done and ev.done
         sim_min = ev.t_min
     total = Scenario.from_api(req["scenario"]).horizon_min
-    publish(f"baari/run/{run_id}/status", {"runId": run_id, "state": "done" if done else "restoring",
-                                           "simMin": round(sim_min, 2), "totalMin": total,
-                                           "timeScale": req["timeScale"]})
+    out.append((f"baari/run/{run_id}/status", {"runId": run_id, "state": "done" if done else "restoring",
+                                                "simMin": round(sim_min, 2), "totalMin": total,
+                                                "timeScale": req["timeScale"]}))
+    _publish_all(out, publish)
     return {**req, "state": new_state, "done": done, "simMin": sim_min}
 
 

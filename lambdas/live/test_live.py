@@ -61,3 +61,67 @@ def test_real_home_events_are_labelled_real():
     assert any(p["type"] == "grant" and p["world"] == "baari" for p in mine)
     tele = [p for p in sent if "homes" in p]
     assert tele[0]["homes"][0] == {**tele[0]["homes"][0], "id": "tg-1", "source": "real"}
+
+
+def test_start_accepts_base64_body(monkeypatch):
+    """API Gateway base64-encodes bodies sent without a JSON content type (e.g. plain curl -d)."""
+    import base64
+
+    calls = {}
+
+    class Fake:
+        def put_item(self, **kw):
+            calls["put"] = kw
+
+        def query(self, **kw):
+            return {"Items": []}
+
+        def start_execution(self, **kw):
+            calls["sfn"] = json.loads(kw["input"])
+
+    monkeypatch.setenv("TABLE_NAME", "t")
+    monkeypatch.setenv("RESTORE_SM_ARN", "arn")
+    monkeypatch.setattr(live, "_client", lambda name: Fake())
+    body = base64.b64encode(b'{"timeScale": 60}').decode()
+    res = live.start({"body": body, "isBase64Encoded": True})
+    assert res["statusCode"] == 202
+    assert calls["sfn"]["timeScale"] == 60.0
+
+
+def test_execution_arn():
+    sm = "arn:aws:states:ap-south-1:1:stateMachine:baari-restore-dt-dev"
+    assert live.execution_arn(sm, "r-1") == "arn:aws:states:ap-south-1:1:execution:baari-restore-dt-dev:r-1"
+
+
+def test_default_publisher_sends_every_message_in_parallel(monkeypatch):
+    sent = []
+    monkeypatch.setattr(live, "_client", lambda name: None)
+    monkeypatch.setattr(live, "_publish", lambda topic, payload: sent.append(topic))
+    state = live.init(live.build_request({}))
+    live.tick(state)
+    counted = []
+    live.tick(state, publish=lambda t, p: counted.append(t))
+    assert sorted(sent) == sorted(counted)
+    assert sent.count("baari/run/" + state["runId"] + "/status") == 1
+
+
+def test_state_machine_marks_failed_runs():
+    from pathlib import Path
+
+    asl = json.loads((Path(__file__).parents[2] / "statemachines" / "restore_dt.asl.json").read_text())
+    states = asl["States"]
+    for name in ("Init", "Tick", "Finish"):
+        assert states[name]["Catch"][0]["Next"] == "MarkFailed"
+    assert states["MarkFailed"]["Next"] == "Failed"
+    assert states["Failed"]["Type"] == "Fail"
+
+
+def test_first_tick_sends_a_frame_at_power_restore():
+    state = live.init(live.build_request({}))
+    sent = []
+    live.tick(state, publish=lambda t, p: sent.append((t, p)))
+    for world in state["worlds"]:
+        frames = [p for t, p in sent if t.endswith("/telemetry") and p["world"] == world]
+        assert frames[0]["simMin"] == 0.0 and frames[0]["powerOn"]
+        kinds = [p["type"] for t, p in sent if t.endswith("/event") and p["world"] == world]
+        assert kinds[:2] == ["power_cut", "power_restored"]

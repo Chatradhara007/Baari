@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from sim.engine import run_evening, simulate
+from sim.engine import Evening, run_evening, simulate
 from sim.feeder import Scenario, generate_street
 from sim.policies import POLICY_NAMES
 
@@ -150,3 +150,30 @@ def test_cold_flag_moves_a_home_up_the_queue():
         ev.run()
         first_grant[cold] = min(e["tMin"] for e in ev.events if e.get("homeId") == "tg-a" and e["type"] == "grant")
     assert first_grant[True] < first_grant[False]
+
+
+def test_restore_before_first_step_keeps_power_restored_event():
+    sc = Scenario()
+    street = generate_street(sc)
+    ev = Evening.restore(street, sc, "baari", Evening(street, sc, "baari").snapshot())
+    assert [e["type"] for e in ev.events] == ["power_restored"]
+    ev.run(max_steps=1)
+    later = Evening.restore(street, sc, "baari", ev.snapshot())
+    assert later.events == []
+
+
+def test_frame_has_want_and_queue_positions():
+    sc = Scenario()
+    street = generate_street(sc)
+    ev = Evening(street, sc, "baari")
+    ev.run(max_steps=3)
+    homes = ev.frame()["homes"]
+    assert all(isinstance(h["want"], bool) for h in homes)
+    queued = sorted(h["queuePos"] for h in homes if h["queuePos"] is not None)
+    assert queued == list(range(1, len(queued) + 1))
+    for h in homes:
+        if h["queuePos"] is not None:
+            assert h["want"] and not h["granted"]
+    plain = Evening(street, sc, "uncontrolled")
+    plain.run(max_steps=3)
+    assert all(h["granted"] is None and h["queuePos"] is None for h in plain.frame()["homes"])
