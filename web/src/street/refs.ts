@@ -20,6 +20,8 @@ export interface PaneRef {
 interface StreetRefs {
   /** The transformer group (H-frame + tank); userData.kind === "transformer". */
   tx: Group | null;
+  /** Root of all house groups (userData.id = "B1".."B12") and the shared glass mesh. */
+  houses: Group | null;
   spark: Object3D | null;
   glass: InstancedMesh | null;
   panes: PaneRef[];
@@ -31,6 +33,7 @@ interface StreetRefs {
 
 export const useStreetRefs = create<StreetRefs>()((set) => ({
   tx: null,
+  houses: null,
   spark: null,
   glass: null,
   panes: [],

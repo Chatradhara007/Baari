@@ -28,13 +28,16 @@ import { loadColor, WIRE_IDLE } from "./Infra";
 import { useStreetRefs, type PaneRef } from "./refs";
 import { createRng } from "./rng";
 
+/** Window colours (base hex, also used by the legend). */
+export const WINDOW_HEX = { heating: "#FF6A3D", on: "#FFD9A8", queued: "#6FA8FF", dark: "#05080B" } as const;
+
 /** HDR colours: values above 1 bloom. */
 const C = {
-  heat: new Color("#FF6A3D").multiplyScalar(2.5),
-  light: new Color("#FFD9A8").multiplyScalar(0.8),
-  queued: new Color("#6FA8FF").multiplyScalar(0.5),
+  heat: new Color(WINDOW_HEX.heating).multiplyScalar(2.5),
+  light: new Color(WINDOW_HEX.on).multiplyScalar(0.8),
+  queued: new Color(WINDOW_HEX.queued).multiplyScalar(0.5),
   rear: new Color("#FFD9A8").multiplyScalar(0.3),
-  dark: new Color("#05080B"),
+  dark: new Color(WINDOW_HEX.dark),
   candle: new Color("#FF9A3D").multiplyScalar(0.6),
   lamp: new Color("#FFB25A").multiplyScalar(4),
 };

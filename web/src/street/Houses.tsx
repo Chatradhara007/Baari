@@ -1,8 +1,8 @@
-import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import { Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { glassInstances, house, type PlacedPane } from "./kit/house";
 import { useStreetRefs, type PaneRef } from "./refs";
+import { DomLabels } from "./DomLabels";
 import { streetLayout } from "./kit/layout";
 import type { KitMaterials } from "./kit/materials";
 import { STREET_SEED, createRng } from "./rng";
@@ -47,7 +47,8 @@ export function buildHouses(seed: number, mats: KitMaterials) {
     labelAt: new Vector3(pl.x, h.height + 1.2, pl.z + (pl.row === "south" ? -1 : 1) * (pl.spec.d / 2)),
   }));
   const dispose = () => root.traverse((o) => (o as Mesh).geometry?.dispose());
-  return { root, homes, layout, dispose, glass: glass.mesh, panes };
+  const labels = homes.map((h) => ({ id: h.id, text: h.id, at: h.labelAt }));
+  return { root, homes, labels, layout, dispose, glass: glass.mesh, panes };
 }
 
 /**
@@ -69,51 +70,17 @@ export function mapPanesToHomes(placed: PlacedPane[], houseIds: string[]): PaneR
 export function Houses({ mats, seed = STREET_SEED, labels = true }: { mats: KitMaterials; seed?: number; labels?: boolean }) {
   const street = useMemo(() => buildHouses(seed, mats), [seed, mats]);
   useEffect(() => {
-    useStreetRefs.getState().set({ glass: street.glass, panes: street.panes });
+    useStreetRefs.getState().set({ glass: street.glass, panes: street.panes, houses: street.root });
     document.body.dataset.homePanes = String(street.panes.filter((p) => p.home >= 0).length);
     return () => {
-      useStreetRefs.getState().set({ glass: null, panes: [] });
+      useStreetRefs.getState().set({ glass: null, panes: [], houses: null });
       street.dispose();
     };
   }, [street]);
   return (
     <>
       <primitive object={street.root} />
-      {labels && <Labels homes={street.homes} />}
+      {labels && <DomLabels items={street.labels} />}
     </>
   );
-}
-
-/**
- * Debug labels (B1-B12) as plain DOM nodes over the canvas, moved each frame.
- * No draw calls, and no extra React roots (drei <Html> races with React 19 StrictMode).
- */
-function Labels({ homes }: { homes: StreetHome[] }) {
-  const gl = useThree((s) => s.gl);
-  const camera = useThree((s) => s.camera);
-  const nodes = useMemo(() => {
-    return homes.map((h) => {
-      const el = document.createElement("div");
-      el.className = "house-label";
-      el.textContent = h.id;
-      el.dataset.house = h.id;
-      return el;
-    });
-  }, [homes]);
-  useEffect(() => {
-    const host = gl.domElement.parentElement;
-    nodes.forEach((n) => host?.appendChild(n));
-    return () => nodes.forEach((n) => n.remove());
-  }, [gl, nodes]);
-  const v = useMemo(() => new Vector3(), []);
-  useFrame(({ size }) => {
-    homes.forEach((h, i) => {
-      v.copy(h.labelAt).project(camera);
-      const hidden = v.z > 1 || v.z < -1;
-      const el = nodes[i];
-      el.style.display = hidden ? "none" : "block";
-      el.style.transform = `translate(-50%, -50%) translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`;
-    });
-  });
-  return null;
 }
