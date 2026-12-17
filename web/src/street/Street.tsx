@@ -1,7 +1,8 @@
-import { Canvas, useThree } from "@react-three/fiber";
-import { useEffect } from "react";
-import { ACESFilmicToneMapping, FogExp2, SRGBColorSpace, Vector3 } from "three";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo } from "react";
+import { ACESFilmicToneMapping, DirectionalLight, FogExp2, SRGBColorSpace, Vector3 } from "three";
 import { useWorldFrame } from "../data/store";
+import { Houses } from "./Houses";
 import type { World } from "../data/telemetry";
 
 /** Units are metres. Lane runs along X from 0 to 60, Z is across the lane, Y is up (docs plan). */
@@ -18,11 +19,21 @@ export const HERO_CAMERA = {
   fov: 45,
 } as const;
 
+/** Debug: `?cam=px,py,pz,tx,ty,tz` overrides the hero camera. */
+function cameraFromUrl(): { position: Vector3; target: Vector3 } {
+  const v = new URLSearchParams(location.search).get("cam")?.split(",").map(Number);
+  if (v?.length === 6 && v.every(Number.isFinite)) {
+    return { position: new Vector3(v[0], v[1], v[2]), target: new Vector3(v[3], v[4], v[5]) };
+  }
+  return HERO_CAMERA;
+}
+
 function HeroCamera() {
   const camera = useThree((s) => s.camera);
   useEffect(() => {
-    camera.position.copy(HERO_CAMERA.position);
-    camera.lookAt(HERO_CAMERA.target);
+    const { position, target } = cameraFromUrl();
+    camera.position.copy(position);
+    camera.lookAt(target);
     camera.updateProjectionMatrix();
   }, [camera]);
   return null;
@@ -40,6 +51,56 @@ function Ground() {
       <meshStandardMaterial color="#C9D3DC" roughness={0.95} />
     </mesh>
   );
+}
+
+/** Cold moonlight with soft shadows over the hero area only (2048 px map). */
+function Moon() {
+  const scene = useThree((st) => st.scene);
+  const light = useMemo(() => {
+    const l = new DirectionalLight("#9DB7E0", 0.5);
+    l.position.set(40, 30, -20);
+    l.target.position.set(30, 0, 0);
+    l.castShadow = true;
+    l.shadow.mapSize.set(2048, 2048);
+    Object.assign(l.shadow.camera, { left: -38, right: 38, top: 22, bottom: -22, near: 1, far: 120 });
+    l.shadow.camera.updateProjectionMatrix();
+    l.shadow.bias = -0.0005;
+    l.shadow.normalBias = 0.02;
+    return l;
+  }, []);
+  useEffect(() => {
+    scene.add(light.target);
+    return () => void scene.remove(light.target);
+  }, [scene, light]);
+  return <primitive object={light} />;
+}
+
+/** Placeholder ground under the house rows until kit/ground() exists (snowbanks, drain). */
+function Lots() {
+  return (
+    <>
+      {[-1, 1].map((s) => (
+        <mesh key={s} name="lot" rotation={[-Math.PI / 2, 0, 0]} position={[LANE_LENGTH / 2, -0.01, s * 8]} receiveShadow>
+          <planeGeometry args={[LANE_LENGTH + 20, 10]} />
+          <meshStandardMaterial color="#B9C4CE" roughness={0.95} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** Budget, per street (plan: < 150 draw calls; < 300k triangles for both twins). */
+export const BUDGET = { calls: 150, triangles: 150_000 } as const;
+
+/** Writes last frame's draw calls and triangles to <body data-*> for the shot script. */
+function BudgetProbe() {
+  const gl = useThree((s) => s.gl);
+  useFrame(() => {
+    const { calls, triangles } = gl.info.render;
+    document.body.dataset.drawCalls = String(calls);
+    document.body.dataset.triangles = String(triangles);
+  });
+  return null;
 }
 
 /** Marks the page ready for the screenshot script once the first frames have drawn. */
@@ -86,8 +147,11 @@ export function Street({ world = "baari" }: { world?: World }) {
     >
       <HeroCamera />
       <hemisphereLight args={["#1B2A3A", "#0D1218", 0.6]} />
-      <directionalLight color="#9DB7E0" intensity={0.5} position={[10, 30, -20]} />
+      <Moon />
       <Ground />
+      <Lots />
+      <Houses />
+      <BudgetProbe />
       <ReadyFlag />
     </Canvas>
   );
