@@ -122,10 +122,17 @@ returns `{"runId": "r-8f2c"}`. Progress arrives on MQTT.
 ### `GET /runs/{runId}`
 Returns the `RUN#` summary item plus its policy metrics.
 
+### `GET /runs/{runId}/report`
+After a live run finishes: `{"runId", "source": "sim", "generatedBy": "bedrock" | "template", "report": "8 lines: 4 English then 4 Hindi", "facts": {...}}`.
+Every number in `report` appears in `facts`; if Claude's text had any other number, the template report is served instead.
+
 ### `GET /evidence`
+`table` blends every evening of the study. `byAdoption` splits the same evenings by adoption level
+(`"0"`, `"30"`, `"60"`, `"100"`, with `n` evenings each); lead with `"100"`. At `"0"` Baari equals uncontrolled.
 ```json
 {"source": "sim", "studyId": "mc-2026-12-18", "seeds": 1000,
  "table": {"baari": {"peakPct": {"mean": 0, "p05": 0, "p95": 0}, "...": {}}},
+ "byAdoption": {"100": {"n": 0, "table": {"baari": {"...": {}}}}, "60": {}, "30": {}, "0": {}},
  "runs": [{"seed": 1, "s3Key": "mc/mc-2026-12-18/seed-0001.json"}]}
 ```
 

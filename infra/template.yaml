@@ -6,6 +6,10 @@ Parameters:
   Stage:
     Type: String
     Default: dev
+  ReportModelId:
+    Type: String
+    Default: anthropic.claude-opus-5-5
+    Description: Claude model on Amazon Bedrock (bedrock-mantle) for the lineman report
 
 Globals:
   Function:
@@ -84,6 +88,85 @@ Resources:
     Properties:
       LogGroupName: !Sub /aws/lambda/baari-whatif-${Stage}
       RetentionInDays: 14
+
+  # ---------- Observability (linked from the UI) ----------
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub baari-${Stage}
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2,
+             "properties": {"markdown": "## Baari (${Stage}): simulated feeder DT-07, real Telegram homes\nEvery number below is measured from the running system. Feeder data is simulated."}},
+            {"type": "metric", "x": 0, "y": 2, "width": 8, "height": 6,
+             "properties": {"title": "What-if lab: 4 policies per call (ms)", "region": "${AWS::Region}", "stat": "p95", "period": 60,
+                            "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${WhatIfFunction}"]]}},
+            {"type": "metric", "x": 8, "y": 2, "width": 8, "height": 6,
+             "properties": {"title": "Live evenings (RestoreDT executions)", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+                            "metrics": [["AWS/States", "ExecutionsStarted", "StateMachineArn", "${RestoreDTStateMachine}"],
+                                        [".", "ExecutionsSucceeded", ".", "."],
+                                        [".", "ExecutionsFailed", ".", "."]]}},
+            {"type": "metric", "x": 16, "y": 2, "width": 8, "height": 6,
+             "properties": {"title": "Tick latency (ms)", "region": "${AWS::Region}", "stat": "p95", "period": 60,
+                            "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${LiveTickFunction}"]]}},
+            {"type": "metric", "x": 0, "y": 8, "width": 12, "height": 6,
+             "properties": {"title": "Lambda errors", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+                            "metrics": [["AWS/Lambda", "Errors", "FunctionName", "${WhatIfFunction}"],
+                                        ["...", "${LiveTickFunction}"],
+                                        ["...", "${IngestFunction}"],
+                                        ["...", "${TelegramBotFunction}"],
+                                        ["...", "${TelegramNotifyFunction}"]]}},
+            {"type": "log", "x": 12, "y": 8, "width": 12, "height": 6,
+             "properties": {"title": "Decisions sent to real phones", "region": "${AWS::Region}",
+                            "query": "SOURCE '/aws/lambda/${TelegramNotifyFunction}' | filter msg = 'notified' | stats count(*) by type | sort type"}}
+          ]
+        }
+
+  WhatIfErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub baari-${Stage}-whatif-errors
+      AlarmDescription: The What-if lab returned errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref WhatIfFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  WhatIfSlowAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub baari-${Stage}-whatif-slow
+      AlarmDescription: The What-if lab is slower than the 2 s promise
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions: [{ Name: FunctionName, Value: !Ref WhatIfFunction }]
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 2000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  RestoreFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub baari-${Stage}-live-evening-failed
+      AlarmDescription: A live evening (RestoreDT) execution failed
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions: [{ Name: StateMachineArn, Value: !Ref RestoreDTStateMachine }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
 
   # ---------- Live evening ----------
   LiveInitFunction:
@@ -308,6 +391,31 @@ Resources:
             AwsIotSqlVersion: "2016-03-23"
             Sql: "SELECT *, topic(3) AS dtId FROM 'baari/dt/+/event' WHERE source = 'real' AND world = 'baari'"
 
+  # ---------- Lineman report (Claude in Amazon Bedrock) ----------
+  ReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-report-${Stage}
+      Description: GET /runs/{runId}/report - 4-line English + Hindi lineman report, numbers checked against facts
+      CodeUri: ../lambdas/report/
+      Handler: report.handler
+      Layers: []
+      Timeout: 30
+      Environment:
+        Variables:
+          BEDROCK_REGION: !Ref AWS::Region
+          REPORT_MODEL_ID: !Ref ReportModelId
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - Statement:
+            - Effect: Allow
+              Action: bedrock-mantle:CreateInference
+              Resource: "*"
+      Events:
+        Get:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Path: "/runs/{runId}/report", Method: GET }
+
 Outputs:
   TelegramWebhookUrl:
     Description: Register with Telegram setWebhook (see infra/README.md)
@@ -321,6 +429,8 @@ Outputs:
     Value: !Ref WhatIfLogs
   RestoreStateMachineArn:
     Value: !Ref RestoreDTStateMachine
+  DashboardUrl:
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/baari-${Stage}
   MonteCarloStateMachineArn:
     Description: Start with execution name = studyId, e.g. mc-2026-12-18 (see infra/README.md)
     Value: !Ref MonteCarloStateMachine

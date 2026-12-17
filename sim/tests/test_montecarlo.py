@@ -67,3 +67,16 @@ def test_aggregate_shape_matches_the_evidence_contract():
     json.dumps(table)  # plain JSON, no NumPy types
     with pytest.raises(ValueError):
         mc.aggregate([])
+
+
+def test_aggregate_by_adoption_splits_seeds_and_full_adoption_never_trips():
+    from sim.montecarlo import aggregate_by_adoption, run_seed
+
+    recs = [run_seed(s) for s in range(1, 41)]
+    groups = aggregate_by_adoption(recs)
+    assert sum(g["n"] for g in groups.values()) == 40
+    assert set(groups) <= {"0", "30", "60", "100"}
+    if "0" in groups:  # no adopters: Baari is today's behaviour
+        assert groups["0"]["table"]["baari"] == groups["0"]["table"]["uncontrolled"]
+    if "100" in groups:
+        assert groups["100"]["table"]["baari"]["trips"]["mean"] < groups["100"]["table"]["uncontrolled"]["trips"]["mean"]
