@@ -190,6 +190,18 @@ class Baari:
 
         return Decision(self.granted.copy(), events)
 
+    _STATE = ("granted", "granted_at", "waiting_since", "delivered_kwh", "served")
+
+    def state(self) -> dict:
+        out = {name: getattr(self, name) for name in self._STATE}
+        out["last_t"] = self.last_t
+        return out
+
+    def load_state(self, st: dict) -> None:
+        for name in self._STATE:
+            setattr(self, name, np.asarray(st[name], dtype=getattr(self, name).dtype))
+        self.last_t = float(st["last_t"])
+
     def _release(self, mask: np.ndarray, t_min: float) -> None:
         self.granted &= ~mask
         self.granted_at[mask] = -1.0

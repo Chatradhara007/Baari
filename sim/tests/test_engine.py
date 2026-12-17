@@ -87,3 +87,37 @@ def test_api_round_trip_clamps():
     sc = Scenario.from_api({"tempC": -40, "adoptionPct": 250, "heaterMix": [1, 1, 0], "seed": 3})
     assert sc.temp_c == -15 and sc.adoption_pct == 100 and sc.heater_mix == (0.5, 0.5, 0.0)
     assert Scenario.from_api(sc.to_api()) == sc
+
+
+@pytest.mark.parametrize("policy", POLICY_NAMES)
+def test_snapshot_resume_matches_uninterrupted_run(policy):
+    """Live mode runs the evening in chunks across Lambda calls; the result must not change."""
+    import json
+
+    from sim.engine import Evening
+
+    sc = Scenario(seed=5, ignore_pct=20).clamped()
+    street = generate_street(sc)
+    whole = simulate(street, sc, policy)
+
+    ev = Evening(street, sc, policy)
+    events = []
+    while not ev.done:
+        ev.run(max_steps=37)
+        events += ev.events
+        snap = json.loads(json.dumps(ev.snapshot()))
+        ev = Evening.restore(generate_street(sc), sc, policy, snap)
+    assert ev.metrics() == whole.metrics
+    assert ev.trace() == whole.trace
+    assert events == whole.events
+
+
+def test_frame_matches_contract():
+    from sim.engine import Evening
+
+    sc = Scenario().clamped()
+    ev = Evening(generate_street(sc), sc, "baari")
+    ev.run(max_steps=12)
+    f = ev.frame()
+    assert {"simMin", "loadKva", "ratedKva", "loadPct", "ambientC", "topOilC", "hotSpotC", "powerOn", "homes"} <= set(f)
+    assert len(f["homes"]) == sc.homes and f["homes"][0]["source"] == "sim"
