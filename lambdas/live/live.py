@@ -57,6 +57,20 @@ def _publish(topic: str, payload: dict) -> None:
     _client("iot-data").publish(topic=topic, qos=0, payload=json.dumps(payload, separators=(",", ":")))
 
 
+def _publish_all(messages: list[tuple[str, dict]], publish: Publish | None) -> None:
+    """Send one tick's messages. IoT publishes run in parallel: a tick can carry 70+ events and
+    sequential HTTPS calls could outrun the Lambda timeout. Injected publishers run in order."""
+    if publish is not None:
+        for topic, payload in messages:
+            publish(topic, payload)
+        return
+    from concurrent.futures import ThreadPoolExecutor
+
+    _client("iot-data")  # create once, before the threads share it
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        list(pool.map(lambda m: _publish(*m), messages))
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -194,7 +208,7 @@ def init(req: dict, context: object = None) -> dict:
 
 
 def tick(req: dict, context: object = None, publish: Publish | None = None) -> dict:
-    publish = publish or _publish
+    out: list[tuple[str, dict]] = []
     sc = Scenario.from_api(req["scenario"])
     street = _street(req, sc)
     sources = dict(zip(street.ids, street.sources or ["sim"] * street.n))
@@ -208,20 +222,21 @@ def tick(req: dict, context: object = None, publish: Publish | None = None) -> d
         if first:
             ev.events = [{"type": "power_cut", "tMin": 0.0, "reason": f"{sc.cut_hours:g} h cut ends"}] + ev.events
         frame = ev.frame()
-        publish(f"baari/dt/{dt_id}/telemetry",
-                {"ts": ts, "seq": ev.k, "runId": run_id, "source": "sim", "world": world, **frame})
+        out.append((f"baari/dt/{dt_id}/telemetry",
+                    {"ts": ts, "seq": ev.k, "runId": run_id, "source": "sim", "world": world, **frame}))
         for e in ev.events:
-            publish(f"baari/dt/{dt_id}/event", {
+            out.append((f"baari/dt/{dt_id}/event", {
                 "ts": ts, "runId": run_id, "source": sources.get(e.get("homeId"), "sim"), "world": world,
                 "simMin": e.pop("tMin"),
-                "loadKva": frame["loadKva"], "hotSpotC": frame["hotSpotC"], **e})
+                "loadKva": frame["loadKva"], "hotSpotC": frame["hotSpotC"], **e}))
         new_state[world] = ev.snapshot()
         done = done and ev.done
         sim_min = ev.t_min
     total = Scenario.from_api(req["scenario"]).horizon_min
-    publish(f"baari/run/{run_id}/status", {"runId": run_id, "state": "done" if done else "restoring",
-                                           "simMin": round(sim_min, 2), "totalMin": total,
-                                           "timeScale": req["timeScale"]})
+    out.append((f"baari/run/{run_id}/status", {"runId": run_id, "state": "done" if done else "restoring",
+                                                "simMin": round(sim_min, 2), "totalMin": total,
+                                                "timeScale": req["timeScale"]}))
+    _publish_all(out, publish)
     return {**req, "state": new_state, "done": done, "simMin": sim_min}
 
 

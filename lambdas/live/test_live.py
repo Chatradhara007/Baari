@@ -91,3 +91,26 @@ def test_start_accepts_base64_body(monkeypatch):
 def test_execution_arn():
     sm = "arn:aws:states:ap-south-1:1:stateMachine:baari-restore-dt-dev"
     assert live.execution_arn(sm, "r-1") == "arn:aws:states:ap-south-1:1:execution:baari-restore-dt-dev:r-1"
+
+
+def test_default_publisher_sends_every_message_in_parallel(monkeypatch):
+    sent = []
+    monkeypatch.setattr(live, "_client", lambda name: None)
+    monkeypatch.setattr(live, "_publish", lambda topic, payload: sent.append(topic))
+    state = live.init(live.build_request({}))
+    live.tick(state)
+    counted = []
+    live.tick(state, publish=lambda t, p: counted.append(t))
+    assert sorted(sent) == sorted(counted)
+    assert sent.count("baari/run/" + state["runId"] + "/status") == 1
+
+
+def test_state_machine_marks_failed_runs():
+    from pathlib import Path
+
+    asl = json.loads((Path(__file__).parents[2] / "statemachines" / "restore_dt.asl.json").read_text())
+    states = asl["States"]
+    for name in ("Init", "Tick", "Finish"):
+        assert states[name]["Catch"][0]["Next"] == "MarkFailed"
+    assert states["MarkFailed"]["Next"] == "Failed"
+    assert states["Failed"]["Type"] == "Fail"

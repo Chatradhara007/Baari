@@ -182,6 +182,7 @@ Resources:
       FunctionName: !Sub baari-live-tick-${Stage}
       CodeUri: ../lambdas/live/
       Handler: live.tick
+      Timeout: 30
       Policies:
         - Statement:
             - Effect: Allow
@@ -255,8 +256,10 @@ Resources:
         InitFunctionArn: !GetAtt LiveInitFunction.Arn
         TickFunctionArn: !GetAtt LiveTickFunction.Arn
         FinishFunctionArn: !GetAtt LiveFinishFunction.Arn
+        TableName: !Ref Table
       Tracing: { Enabled: true }
       Policies:
+        - DynamoDBWritePolicy: { TableName: !Ref Table }
         - LambdaInvokePolicy: { FunctionName: !Ref LiveInitFunction }
         - LambdaInvokePolicy: { FunctionName: !Ref LiveTickFunction }
         - LambdaInvokePolicy: { FunctionName: !Ref LiveFinishFunction }
