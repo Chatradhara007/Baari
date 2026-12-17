@@ -1,0 +1,15 @@
+version = 0.1
+
+[dev.global.parameters]
+stack_name = "baari-dev"
+region = "ap-south-1"
+
+[dev.build.parameters]
+cached = true
+
+[dev.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+resolve_s3 = true
+confirm_changeset = false
+parameter_overrides = "Stage=dev"
+tags = "project=baari event=winter-hacks"

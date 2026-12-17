@@ -1,0 +1,95 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Baari backend (simulated feeder, restoration scheduler, evidence). Region ap-south-1.
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    MemorySize: 1024
+    Timeout: 10
+    Tracing: Active
+    Layers: [!Ref SimLayer]
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref Table
+        STAGE: !Ref Stage
+
+Resources:
+  SimLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub baari-sim-${Stage}
+      Description: sim/ package (home + transformer physics, policies) and NumPy
+      ContentUri: ../sim/
+      CompatibleRuntimes: [python3.12]
+      CompatibleArchitectures: [x86_64]
+    Metadata:
+      BuildMethod: makefile
+
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub baari-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+        - { AttributeName: runId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: byRun
+          KeySchema:
+            - { AttributeName: runId, KeyType: HASH }
+            - { AttributeName: SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [content-type]
+        MaxAge: 600
+
+  WhatIfFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-whatif-${Stage}
+      Description: POST /whatif - four policies on one simulated evening
+      CodeUri: ../lambdas/whatif/
+      Handler: whatif.handler
+      Events:
+        Post:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /whatif
+            Method: POST
+
+  WhatIfLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/baari-whatif-${Stage}
+      RetentionInDays: 14
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the HTTP API (see docs/contracts.md)
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  TableName:
+    Value: !Ref Table
+  WhatIfLogGroup:
+    Value: !Ref WhatIfLogs
