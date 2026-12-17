@@ -109,3 +109,62 @@ export async function postWhatif(req: WhatifRequest, signal?: AbortSignal): Prom
   }
   return parseWhatif(body);
 }
+
+/** GET /config: what the browser needs for live frames (docs/contracts.md). */
+export interface LiveConfig {
+  source: Source;
+  region: string;
+  mqttUrl: string;
+  identityPoolId: string;
+  clientIdPrefix: string;
+  dtId: string;
+  topics: { telemetry: string; event: string; status: string };
+}
+
+export function parseConfig(raw: unknown): LiveConfig {
+  const str = (v: unknown, k: string) => {
+    if (typeof v !== "string" || !v) throw new Error(`/config has no ${k}`);
+    return v;
+  };
+  if (!isObj(raw)) throw new Error("/config is not a JSON object");
+  if (raw.source !== "sim" && raw.source !== "real") throw new Error("/config has no valid source field");
+  const t = isObj(raw.topics) ? raw.topics : {};
+  return {
+    source: raw.source,
+    region: str(raw.region, "region"),
+    mqttUrl: str(raw.mqttUrl, "mqttUrl"),
+    identityPoolId: str(raw.identityPoolId, "identityPoolId"),
+    clientIdPrefix: str(raw.clientIdPrefix, "clientIdPrefix"),
+    dtId: str(raw.dtId, "dtId"),
+    topics: { telemetry: str(t.telemetry, "topics.telemetry"), event: str(t.event, "topics.event"), status: str(t.status, "topics.status") },
+  };
+}
+
+async function call(path: string, init: RequestInit, timeoutMs: number): Promise<unknown> {
+  if (!API_BASE) throw new Error("VITE_API_BASE is not set: add it to web/.env.local (see web/.env.example)");
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (e) {
+    throw new Error(`cannot reach ${API_BASE}${path} (${e instanceof Error ? e.message : String(e)})`);
+  }
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}: ${isObj(body) && typeof body.error === "string" ? body.error : res.statusText}`);
+  return body;
+}
+
+export const getConfig = async (): Promise<LiveConfig> => parseConfig(await call("/config", { method: "GET" }, 5_000));
+
+export interface LiveStartRequest {
+  scenario?: string;
+  overrides?: Record<string, number>;
+  worlds?: string[];
+  timeScale?: number;
+}
+
+/** POST /live/start: returns the runId; progress arrives on MQTT. */
+export async function postLiveStart(req: LiveStartRequest): Promise<string> {
+  const body = await call("/live/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req) }, 15_000);
+  if (!isObj(body) || typeof body.runId !== "string") throw new Error("/live/start returned no runId");
+  return body.runId;
+}
