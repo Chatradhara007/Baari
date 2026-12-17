@@ -16,7 +16,8 @@ log = logging.getLogger()
 log.setLevel(logging.INFO)
 
 HEADERS = {"content-type": "application/json", "cache-control": "no-store"}
-# Comma-separated, tried in order: the first model this AWS account can actually call is used.
+# Tried in order: the first model this AWS account can call is used. Override with REPORT_MODEL_ID (comma-separated).
+# Not a template parameter on purpose: `sam deploy` reuses a stack's old parameter values, which pinned Opus 5.5 alone.
 MODEL_IDS = [m.strip() for m in os.environ.get("REPORT_MODEL_ID", "anthropic.claude-opus-5-5,anthropic.claude-opus-4-8").split(",") if m.strip()]
 
 SYSTEM = (
