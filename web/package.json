@@ -10,6 +10,7 @@
     "shot": "node scripts/shot.mjs",
     "mock": "python3 scripts/mock_live.py",
     "shots": "SHOT_SET=states node scripts/shot.mjs",
+    "shots:engine": "SHOT_SET=engine node scripts/shot.mjs",
     "ui": "node scripts/ui-check.mjs"
   },
   "dependencies": {
