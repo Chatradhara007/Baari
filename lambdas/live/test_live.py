@@ -47,3 +47,17 @@ def test_tick_loop_matches_batch_run_and_publishes_contract_topics():
 
 def test_start_rejects_bad_body():
     assert live.start({"body": "[]"})["statusCode"] == 400
+
+
+def test_real_home_events_are_labelled_real():
+    req = live.build_request({"timeScale": 120})
+    req["realHomes"] = [{"homeId": "tg-1", "comfortLo": 18, "cold": True}]
+    state = live.init(req)
+    sent = []
+    while not state["done"]:
+        state = live.tick(json.loads(json.dumps(state)), publish=lambda t, p: sent.append(p))
+    mine = [p for p in sent if p.get("homeId") == "tg-1"]
+    assert mine and all(p["source"] == "real" for p in mine)
+    assert any(p["type"] == "grant" and p["world"] == "baari" for p in mine)
+    tele = [p for p in sent if "homes" in p]
+    assert tele[0]["homes"][0] == {**tele[0]["homes"][0], "id": "tg-1", "source": "real"}

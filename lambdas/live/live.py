@@ -20,7 +20,7 @@ from decimal import Decimal
 from typing import Callable
 
 from sim.engine import Evening
-from sim.feeder import Scenario, generate_street
+from sim.feeder import Scenario, Street, generate_street, with_real_homes
 from sim.policies import POLICY_NAMES
 
 log = logging.getLogger()
@@ -68,6 +68,7 @@ def start(event: dict, context: object = None) -> dict:
         req = build_request(body)
     except (ValueError, TypeError) as exc:
         return {"statusCode": 400, "headers": HEADERS, "body": json.dumps({"error": str(exc)})}
+    req["realHomes"] = load_real_homes(req["dtId"])
 
     _client("dynamodb").put_item(TableName=os.environ["TABLE_NAME"], Item={
         "PK": {"S": f"RUN#{req['runId']}"}, "SK": {"S": "SUMMARY"}, "runId": {"S": req["runId"]},
@@ -105,6 +106,25 @@ def build_request(body: dict) -> dict:
     }
 
 
+def load_real_homes(dt_id: str) -> list[dict]:
+    """Telegram homes that joined this DT (no chat IDs: those never leave DynamoDB)."""
+    res = _client("dynamodb").query(
+        TableName=os.environ["TABLE_NAME"],
+        KeyConditionExpression="PK = :pk AND begins_with(SK, :h)",
+        ExpressionAttributeValues={":pk": {"S": f"DT#{dt_id}"}, ":h": {"S": "HOME#"}},
+    )
+    homes = []
+    for it in sorted(res.get("Items", []), key=lambda i: i.get("joinedAt", {}).get("S", "")):
+        if it.get("source", {}).get("S") != "telegram":
+            continue
+        homes.append({
+            "homeId": it["SK"]["S"].split("#", 1)[1],
+            "comfortLo": float(it.get("comfortLo", {}).get("N", "18")),
+            "cold": bool(it.get("cold", {}).get("BOOL", False)),
+        })
+    return homes
+
+
 def get_run(event: dict, context: object = None) -> dict:
     run_id = (event.get("pathParameters") or {}).get("runId", "")
     res = _client("dynamodb").query(
@@ -133,9 +153,14 @@ def _ddb_plain(v: dict):
 
 # ---------- Step Functions tasks ----------
 
+def _street(req: dict, sc: Scenario) -> Street:
+    return with_real_homes(generate_street(sc), req.get("realHomes", []))
+
+
+
 def init(req: dict, context: object = None) -> dict:
     sc = Scenario.from_api(req["scenario"])
-    street = generate_street(sc)
+    street = _street(req, sc)
     state = {w: Evening(street, sc, w).snapshot() for w in req["worlds"]}
     return {**req, "state": state, "done": False, "simMin": 0.0}
 
@@ -143,7 +168,8 @@ def init(req: dict, context: object = None) -> dict:
 def tick(req: dict, context: object = None, publish: Publish | None = None) -> dict:
     publish = publish or _publish
     sc = Scenario.from_api(req["scenario"])
-    street = generate_street(sc)
+    street = _street(req, sc)
+    sources = dict(zip(street.ids, street.sources or ["sim"] * street.n))
     run_id, dt_id = req["runId"], req["dtId"]
     new_state, done, sim_min = {}, True, 0.0
     ts = _now()
@@ -158,7 +184,8 @@ def tick(req: dict, context: object = None, publish: Publish | None = None) -> d
                 {"ts": ts, "seq": ev.k, "runId": run_id, "source": "sim", "world": world, **frame})
         for e in ev.events:
             publish(f"baari/dt/{dt_id}/event", {
-                "ts": ts, "runId": run_id, "source": "sim", "world": world, "simMin": e.pop("tMin"),
+                "ts": ts, "runId": run_id, "source": sources.get(e.get("homeId"), "sim"), "world": world,
+                "simMin": e.pop("tMin"),
                 "loadKva": frame["loadKva"], "hotSpotC": frame["hotSpotC"], **e})
         new_state[world] = ev.snapshot()
         done = done and ev.done
@@ -173,7 +200,7 @@ def tick(req: dict, context: object = None, publish: Publish | None = None) -> d
 def finish(req: dict, context: object = None, publish: Publish | None = None) -> dict:
     publish = publish or _publish
     sc = Scenario.from_api(req["scenario"])
-    street = generate_street(sc)
+    street = _street(req, sc)
     table = os.environ["TABLE_NAME"]
     ddb = _client("dynamodb")
     summary = {}
