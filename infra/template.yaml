@@ -6,6 +6,10 @@ Parameters:
   Stage:
     Type: String
     Default: dev
+  ReportModelId:
+    Type: String
+    Default: anthropic.claude-opus-5-5
+    Description: Claude model on Amazon Bedrock (bedrock-mantle) for the lineman report
 
 Globals:
   Function:
@@ -386,6 +390,31 @@ Resources:
           Properties:
             AwsIotSqlVersion: "2016-03-23"
             Sql: "SELECT *, topic(3) AS dtId FROM 'baari/dt/+/event' WHERE source = 'real' AND world = 'baari'"
+
+  # ---------- Lineman report (Claude in Amazon Bedrock) ----------
+  ReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-report-${Stage}
+      Description: GET /runs/{runId}/report - 4-line English + Hindi lineman report, numbers checked against facts
+      CodeUri: ../lambdas/report/
+      Handler: report.handler
+      Layers: []
+      Timeout: 30
+      Environment:
+        Variables:
+          BEDROCK_REGION: !Ref AWS::Region
+          REPORT_MODEL_ID: !Ref ReportModelId
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - Statement:
+            - Effect: Allow
+              Action: bedrock-mantle:CreateInference
+              Resource: "*"
+      Events:
+        Get:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Path: "/runs/{runId}/report", Method: GET }
 
 Outputs:
   TelegramWebhookUrl:
