@@ -82,3 +82,27 @@ def relative_ageing(hot_spot_c: float) -> float:
 
 def kw_to_kva(kw: float) -> float:
     return kw / POWER_FACTOR
+
+
+# ---- Voltage (modelling assumptions, labelled in the API as modelled) ----
+NOMINAL_V = 230.0          # single-phase low-voltage supply in India
+REGULATION_R_PCT = 1.2     # transformer resistance, % at rated load (assumed; Z about 4%)
+REGULATION_X_PCT = 3.8     # transformer reactance, % at rated load (assumed)
+SERVICE_OHM_RANGE = (0.05, 0.25)  # round-trip service-line resistance per home (assumed, 20 to 100 m of cable)
+
+
+def secondary_voltage(load_kva: float, rated_kva: float) -> float:
+    """Voltage at the transformer's low-voltage terminals: nominal minus resistive and reactive regulation.
+
+    Covers the transformer only. It leaves out the sag upstream on the 11 kV feeder, which is usually
+    larger during cold-load pickup, so real sags would be deeper than this."""
+    cos_phi = POWER_FACTOR
+    sin_phi = (1.0 - cos_phi ** 2) ** 0.5
+    drop_pct = (REGULATION_R_PCT * cos_phi + REGULATION_X_PCT * sin_phi) * (load_kva / rated_kva)
+    return NOMINAL_V * (1.0 - drop_pct / 100.0)
+
+
+def home_voltage(secondary_v: float, kw: float, service_ohm: float) -> float:
+    """Voltage at a home's meter: secondary voltage minus the drop in that home's service line."""
+    amps = kw * 1000.0 / (secondary_v * POWER_FACTOR) if secondary_v > 0 else 0.0
+    return secondary_v - amps * service_ohm

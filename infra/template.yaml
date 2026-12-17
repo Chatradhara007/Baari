@@ -6,10 +6,6 @@ Parameters:
   Stage:
     Type: String
     Default: dev
-  ReportModelId:
-    Type: String
-    Default: anthropic.claude-opus-5-5
-    Description: Claude model on Amazon Bedrock (bedrock-mantle) for the lineman report
 
 Globals:
   Function:
@@ -88,6 +84,76 @@ Resources:
     Properties:
       LogGroupName: !Sub /aws/lambda/baari-whatif-${Stage}
       RetentionInDays: 14
+
+  # ---------- Browser access to live frames (guest, subscribe-only) ----------
+  ConfigFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-config-${Stage}
+      Description: GET /config - IoT endpoint and identity pool for the browser
+      CodeUri: ../lambdas/config/
+      Handler: config.handler
+      Environment:
+        Variables:
+          IDENTITY_POOL_ID: !Ref WebIdentityPool
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: iot:DescribeEndpoint
+              Resource: "*"
+      Events:
+        Get:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /config
+            Method: GET
+
+  WebIdentityPool:
+    Type: AWS::Cognito::IdentityPool
+    Properties:
+      IdentityPoolName: !Sub baari_web_${Stage}
+      AllowUnauthenticatedIdentities: true
+
+  WebGuestRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: cognito-identity.amazonaws.com }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals: { "cognito-identity.amazonaws.com:aud": !Ref WebIdentityPool }
+              ForAnyValue:StringLike: { "cognito-identity.amazonaws.com:amr": unauthenticated }
+      Policies:
+        - PolicyName: baari-web-subscribe-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: iot:Connect
+                Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:client/baari-web-*
+              - Effect: Allow
+                Action: iot:Subscribe
+                Resource:
+                  - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/baari/dt/*/telemetry
+                  - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/baari/dt/*/event
+                  - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/baari/run/*/status
+              - Effect: Allow
+                Action: iot:Receive
+                Resource:
+                  - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/baari/dt/*/telemetry
+                  - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/baari/dt/*/event
+                  - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/baari/run/*/status
+
+  WebIdentityPoolRoles:
+    Type: AWS::Cognito::IdentityPoolRoleAttachment
+    Properties:
+      IdentityPoolId: !Ref WebIdentityPool
+      Roles:
+        unauthenticated: !GetAtt WebGuestRole.Arn
 
   # ---------- Observability (linked from the UI) ----------
   Dashboard:
@@ -182,6 +248,7 @@ Resources:
       FunctionName: !Sub baari-live-tick-${Stage}
       CodeUri: ../lambdas/live/
       Handler: live.tick
+      Timeout: 30
       Policies:
         - Statement:
             - Effect: Allow
@@ -232,8 +299,15 @@ Resources:
       FunctionName: !Sub baari-get-run-${Stage}
       CodeUri: ../lambdas/live/
       Handler: live.get_run
+      Environment:
+        Variables:
+          RESTORE_SM_ARN: !Ref RestoreDTStateMachine
       Policies:
         - DynamoDBReadPolicy: { TableName: !Ref Table }
+        - Statement:
+            - Effect: Allow
+              Action: [states:DescribeExecution, states:GetExecutionHistory]
+              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:execution:baari-restore-dt-${Stage}:*
       Events:
         Get:
           Type: HttpApi
@@ -248,8 +322,10 @@ Resources:
         InitFunctionArn: !GetAtt LiveInitFunction.Arn
         TickFunctionArn: !GetAtt LiveTickFunction.Arn
         FinishFunctionArn: !GetAtt LiveFinishFunction.Arn
+        TableName: !Ref Table
       Tracing: { Enabled: true }
       Policies:
+        - DynamoDBWritePolicy: { TableName: !Ref Table }
         - LambdaInvokePolicy: { FunctionName: !Ref LiveInitFunction }
         - LambdaInvokePolicy: { FunctionName: !Ref LiveTickFunction }
         - LambdaInvokePolicy: { FunctionName: !Ref LiveFinishFunction }
@@ -404,7 +480,6 @@ Resources:
       Environment:
         Variables:
           BEDROCK_REGION: !Ref AWS::Region
-          REPORT_MODEL_ID: !Ref ReportModelId
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
@@ -417,6 +492,9 @@ Resources:
           Properties: { ApiId: !Ref HttpApi, Path: "/runs/{runId}/report", Method: GET }
 
 Outputs:
+  IdentityPoolId:
+    Description: Cognito identity pool for browser MQTT (also returned by GET /config)
+    Value: !Ref WebIdentityPool
   TelegramWebhookUrl:
     Description: Register with Telegram setWebhook (see infra/README.md)
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/telegram

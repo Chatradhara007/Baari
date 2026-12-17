@@ -50,6 +50,8 @@ class Evening:
         self.free = ~street.controlled | street.ignorer
         self.base_kw = np.clip(street.base_kw_mean[None, :] + street.base_kw_noise, 0.05, None)
         n = street.n
+        # Per-home service-line resistance for the voltage model: deterministic per seed, independent stream.
+        self.service_ohm = np.random.default_rng([0x766F, int(sc.seed)]).uniform(*tx.SERVICE_OHM_RANGE, size=n)
 
         # State at restoration: homes and oil cooled through the cut.
         self.k = 0
@@ -210,10 +212,18 @@ class Evening:
     def frame(self) -> dict:
         """Telemetry payload body for baari/dt/{dtId}/telemetry (see docs/contracts.md)."""
         s = self.street
+        # granted / queuePos are null for policies that never hand out turns (uncontrolled, stagger,
+        # round robin): there is no grant to show, which is different from "not granted".
         granted = getattr(self.policy, "granted", None)
+        queue = getattr(self.policy, "queue_pos", None)
+        v_sec, home_kw = self._voltages()
         homes = [
             {"id": s.ids[i], "tIn": round(float(self.t_in[i]), 2), "heaterOn": bool(self.heater_on[i]),
-             "granted": bool(granted[i]) if granted is not None else None, "source": s.source(i)}
+             "want": bool(self.wants[i]),
+             "voltV": None if v_sec is None else round(tx.home_voltage(v_sec, float(home_kw[i]), float(self.service_ohm[i])), 1),
+             "granted": bool(granted[i]) if granted is not None else None,
+             "queuePos": int(queue[i]) or None if queue is not None else None,
+             "source": s.source(i)}
             for i in range(s.n)
         ]
         return {
@@ -225,8 +235,20 @@ class Evening:
             "topOilC": round(self.xf.top_oil_c, 2),
             "hotSpotC": round(self.xf.hot_spot_c(), 2),
             "powerOn": self.power_on,
+            "voltageV": None if v_sec is None else round(v_sec, 1),
+            "ratedV": tx.NOMINAL_V,
+            "voltageSource": "modelled",
             "homes": homes,
         }
+
+    def _voltages(self) -> tuple[float | None, np.ndarray]:
+        """Modelled secondary voltage (None while the power is out) and each home's draw in kW."""
+        if not self.power_on:
+            return None, np.zeros(self.street.n)
+        kk = max(self.k - 1, 0)
+        base = self.base_kw[kk] if self.load_kw > 0 else np.zeros(self.street.n)
+        kw = base + np.where(self.heater_on, self.street.heater_kw, 0.0)
+        return tx.secondary_voltage(tx.kw_to_kva(self.load_kw), self.sc.rated_kva), kw
 
     _ARRAYS = ("x", "wants", "allowed", "heater_on", "deg_min", "warm_seen", "first_heat")
     _SCALARS = ("k", "power_on", "dark_until", "over150_run", "load_kw", "load_pct", "trips", "first_trip",
@@ -252,7 +274,8 @@ class Evening:
             ev.tr[key] = np.asarray(_dec(val), dtype=ev.tr[key].dtype)
         if hasattr(ev.policy, "load_state"):
             ev.policy.load_state({key: _dec(val) for key, val in snap["policy"].items()})
-        ev.events = []
+        if ev.k > 0:  # before the first step, keep the t=0 power_restored event made in __init__
+            ev.events = []
         return ev
 
 

@@ -41,3 +41,12 @@ def test_cut_cools_towards_ambient():
     s = tx.de_energised(tx.steady_state(0.8, -3.0), -3.0, 3 * 60)
     assert -3.0 < s.top_oil_c < tx.steady_state(0.8, -3.0).top_oil_c
     assert s.dh1_k < 1e-6
+
+
+def test_voltage_falls_with_load_and_is_nominal_when_unloaded():
+    assert math.isclose(tx.secondary_voltage(0.0, 100.0), tx.NOMINAL_V)
+    light, rated, heavy = (tx.secondary_voltage(k, 100.0) for k in (30.0, 100.0, 157.0))
+    assert tx.NOMINAL_V > light > rated > heavy
+    assert 1.0 < 100 * (tx.NOMINAL_V - rated) / tx.NOMINAL_V < 4.0  # a few percent at rated load
+    assert tx.home_voltage(rated, 3.0, 0.2) < rated
+    assert math.isclose(tx.home_voltage(rated, 0.0, 0.2), rated)

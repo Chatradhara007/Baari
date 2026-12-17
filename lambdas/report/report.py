@@ -16,7 +16,9 @@ log = logging.getLogger()
 log.setLevel(logging.INFO)
 
 HEADERS = {"content-type": "application/json", "cache-control": "no-store"}
-MODEL_ID = os.environ.get("REPORT_MODEL_ID", "anthropic.claude-opus-5-5")
+# Tried in order: the first model this AWS account can call is used. Override with REPORT_MODEL_ID (comma-separated).
+# Not a template parameter on purpose: `sam deploy` reuses a stack's old parameter values, which pinned Opus 5.5 alone.
+MODEL_IDS = [m.strip() for m in os.environ.get("REPORT_MODEL_ID", "anthropic.claude-opus-5-5,anthropic.claude-opus-4-8").split(",") if m.strip()]
 
 SYSTEM = (
     "You write a short end-of-evening report for a KPDCL lineman about one distribution transformer. "
@@ -130,12 +132,15 @@ def handler(event: dict, context: object = None) -> dict:
 
     events = _run_events(table, run_id)
     facts = build_facts({"scenario": json.loads(summary_item.get("scenario", {}).get("S", "{}"))}, policies, events)
-    text, by = _generate(facts)
-    body = json.dumps({"runId": run_id, "source": "sim", "generatedBy": by, "report": text, "facts": facts},
-                      ensure_ascii=False)
-    _ddb().update_item(TableName=table, Key={"PK": {"S": f"RUN#{run_id}"}, "SK": {"S": "SUMMARY"}},
-                       UpdateExpression="SET report = :r", ExpressionAttributeValues={":r": {"S": body}})
-    log.info(json.dumps({"msg": "report", "runId": run_id, "generatedBy": by}))
+    text, by, why = _generate(facts)
+    out = {"runId": run_id, "source": "sim", "generatedBy": by, "report": text, "facts": facts}
+    if why:
+        out["fallbackReason"] = why
+    body = json.dumps(out, ensure_ascii=False)
+    if by == "bedrock":  # template reports are not cached, so the model is tried again next time
+        _ddb().update_item(TableName=table, Key={"PK": {"S": f"RUN#{run_id}"}, "SK": {"S": "SUMMARY"}},
+                           UpdateExpression="SET report = :r", ExpressionAttributeValues={":r": {"S": body}})
+    log.info(json.dumps({"msg": "report", "runId": run_id, "generatedBy": by, "fallbackReason": why}))
     return {"statusCode": 200, "headers": HEADERS, "body": body}
 
 
@@ -152,21 +157,27 @@ def _run_events(table: str, run_id: str) -> list[dict]:
         kw["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
 
-def _generate(facts: dict) -> tuple[str, str]:
-    try:
-        res = _claude().messages.create(
-            model=MODEL_ID, max_tokens=2000, system=SYSTEM,
-            output_config={"effort": "low"},
-            messages=[{"role": "user", "content": "FACTS:\n" + json.dumps(facts, ensure_ascii=False)}],
-        )
-        if res.stop_reason == "refusal":
-            raise RuntimeError("refusal")
-        text = "".join(b.text for b in res.content if b.type == "text").strip()
-        bad = unsupported_numbers(text, facts)
-        if bad or len(text.splitlines()) != 8:
-            log.warning(json.dumps({"msg": "report rejected", "unsupported": sorted(bad)}))
-            return template_report(facts), "template"
-        return text, "bedrock"
-    except Exception:
-        log.exception("bedrock report failed")
-        return template_report(facts), "template"
+def _generate(facts: dict) -> tuple[str, str, str | None]:
+    """Returns (report, generatedBy, fallbackReason). The reason is a short error label, never a secret.
+    Models are tried in order; an error on one (e.g. no access yet) moves on to the next."""
+    errors: list[str] = []
+    for model in MODEL_IDS:
+        try:
+            res = _claude().messages.create(
+                model=model, max_tokens=2000, system=SYSTEM,
+                output_config={"effort": "low"},
+                messages=[{"role": "user", "content": "FACTS:\n" + json.dumps(facts, ensure_ascii=False)}],
+            )
+            if res.stop_reason == "refusal":
+                raise RuntimeError("refusal")
+            text = "".join(b.text for b in res.content if b.type == "text").strip()
+            bad = unsupported_numbers(text, facts)
+            if bad or len(text.splitlines()) != 8:
+                log.warning(json.dumps({"msg": "report rejected", "model": model, "unsupported": sorted(bad)}))
+                errors.append(f"{model}: model text failed the number check")
+                continue
+            return text, "bedrock", ("; ".join(errors) or None)
+        except Exception as exc:
+            log.exception("bedrock report failed for %s", model)
+            errors.append(f"{model}: {type(exc).__name__}: {str(exc)[:160]}")
+    return template_report(facts), "template", "; ".join(errors) or "no model configured"

@@ -112,6 +112,7 @@ class Baari:
         self.waiting_since = np.zeros(n)
         self.delivered_kwh = np.zeros(n)
         self.served = np.zeros(n, dtype=bool)
+        self.queue_pos = np.zeros(n, dtype=np.int64)  # 1 = next in line; 0 = not waiting
         self.last_t = 0.0
 
     def limit_kw(self, hot_spot_c: float) -> float:
@@ -127,6 +128,7 @@ class Baari:
 
         if not obs.power_on:
             self.granted[:] = False
+            self.queue_pos[:] = 0
             self.waiting_since[:] = obs.t_min
             return Decision(self.granted.copy(), events)
 
@@ -162,8 +164,10 @@ class Baari:
         budget = limit - other_kw
         committed = float(s.heater_kw[self.granted].sum())
 
-        # 4. Overload: revoke newest grants first.
-        if committed > budget:
+        # 4. Overload: revoke newest grants first. A small deadband (3% of rating) stops a home that was
+        # granted at the edge of the budget from being revoked a minute later by meter noise.
+        deadband = 0.03 * self.rated_kw
+        if committed > budget + deadband:
             for i in np.flatnonzero(self.granted)[np.argsort(-self.granted_at[self.granted])]:
                 if committed <= budget:
                     break
@@ -171,15 +175,16 @@ class Baari:
                 self._release(np.eye(1, s.n, i, dtype=bool)[0], obs.t_min)
                 events.append(_ev("revoke", s.ids[i], f"revoked: load {obs.load_kw / self.rated_kw * 100:.0f}% of rating"))
 
-        # 5. Grant coldest-first while it fits.
+        # 5. Grant coldest-first while it fits; whoever is left keeps their place in the queue.
         waiting = ctrl & obs.wants & ~self.granted
-        if waiting.any() and committed < budget:
-            idx = np.flatnonzero(waiting)
-            waited = obs.t_min - self.waiting_since[idx]
-            score = deficit[idx] + self.wait_weight * waited - self.heat_weight * self.delivered_kwh[idx]
-            if s.priority_c is not None:
-                score = score + s.priority_c[idx]
-            for j in np.argsort(-score, kind="stable"):
+        idx = np.flatnonzero(waiting)
+        waited = obs.t_min - self.waiting_since[idx]
+        score = deficit[idx] + self.wait_weight * waited - self.heat_weight * self.delivered_kwh[idx]
+        if s.priority_c is not None:
+            score = score + s.priority_c[idx]
+        order = np.argsort(-score, kind="stable")
+        if committed < budget:
+            for j in order:
                 i = idx[j]
                 kw = s.heater_kw[i]
                 if committed + kw > budget:
@@ -188,11 +193,16 @@ class Baari:
                 self.granted[i] = True
                 self.granted_at[i] = obs.t_min
                 events.append(_ev("grant", s.ids[i],
-                                  f"granted: {obs.t_in_c[i]:.1f} C, deficit {max(deficit[i], 0):.1f} C, waited {waited[j]:.0f} min"))
+                                  f"granted: {obs.t_in_c[i]:.1f} C, deficit {max(deficit[i], 0):.1f} C, waited {waited[j]:.0f} min",
+                                  tInC=round(float(obs.t_in_c[i]), 1), deficitC=round(float(max(deficit[i], 0)), 1),
+                                  waitedMin=round(float(waited[j]))))
+        self.queue_pos[:] = 0
+        still = [idx[j] for j in order if not self.granted[idx[j]]]
+        self.queue_pos[still] = np.arange(1, len(still) + 1)
 
         return Decision(self.granted.copy(), events)
 
-    _STATE = ("granted", "granted_at", "waiting_since", "delivered_kwh", "served")
+    _STATE = ("granted", "granted_at", "waiting_since", "delivered_kwh", "served", "queue_pos")
 
     def state(self) -> dict:
         out = {name: getattr(self, name) for name in self._STATE}
@@ -210,8 +220,9 @@ class Baari:
         self.waiting_since[mask] = t_min
 
 
-def _ev(kind: str, home_id: str, reason: str) -> dict:
-    return {"type": kind, "homeId": home_id, "reason": reason}
+def _ev(kind: str, home_id: str, reason: str, **fields: float) -> dict:
+    """Decision event. `fields` carry the numbers behind `reason` so clients need not parse text."""
+    return {"type": kind, "homeId": home_id, "reason": reason, **fields}
 
 
 POLICIES = {
