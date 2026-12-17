@@ -123,9 +123,12 @@ returns `{"runId": "r-8f2c"}`. Progress arrives on MQTT.
 Returns the `RUN#` summary item plus its policy metrics.
 
 ### `GET /evidence`
+`table` blends every evening of the study. `byAdoption` splits the same evenings by adoption level
+(`"0"`, `"30"`, `"60"`, `"100"`, with `n` evenings each); lead with `"100"`. At `"0"` Baari equals uncontrolled.
 ```json
 {"source": "sim", "studyId": "mc-2026-12-18", "seeds": 1000,
  "table": {"baari": {"peakPct": {"mean": 0, "p05": 0, "p95": 0}, "...": {}}},
+ "byAdoption": {"100": {"n": 0, "table": {"baari": {"...": {}}}}, "60": {}, "30": {}, "0": {}},
  "runs": [{"seed": 1, "s3Key": "mc/mc-2026-12-18/seed-0001.json"}]}
 ```
 
