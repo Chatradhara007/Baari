@@ -1,7 +1,7 @@
 /**
  * Poles P1-P4, the H-frame transformer at x = 22 south, and every wire, laid out as an
  * organised overhead LT distribution line: 4 level, parallel conductors (3 phases + neutral)
- * on matching arms, TX -> P1 -> west, TX -> P2 -> P3 (one crossing) -> P4 -> east; one tidy
+ * on matching arms, TX -> P1 -> west, TX -> P2 -> P3 (one crossing) -> P4 -> east; one
  * two-wire service drop per house from the nearest pole's service arm; one telecom cable per
  * pole line; the incoming 11 kV line and short HT jumpers at the transformer. Main and service
  * wires take their colour from the transformer load of the current telemetry frame (Live.tsx).
@@ -32,10 +32,14 @@ export const POLES = [
 ] as const;
 /** Transformer: south side at x = 22, 0.8 m into the lane from the snowbank (z = -3). */
 export const TX_POS = { x: 22, z: -2.2 } as const;
-/** Main conductor sag (fraction of span): taut and the same on every span. */
-const MAIN_SAG = 0.015;
-const DROP_SAG = 0.025;
-const TELECOM_SAG = 0.02;
+/**
+ * Sag as a fraction of span length. All conductors of one span hang together (same sag), but
+ * each span gets its own small variation so the line does not look ruler-straight.
+ */
+const MAIN_SAG = 0.035;
+const DROP_SAG = 0.06;
+const TELECOM_SAG = 0.05;
+const vary = (rand: () => number, sag: number) => sag * (0.85 + rand() * 0.3);
 
 /** Load bands for the wire colour (cold blue < 70 %, amber 70-100 %, red > 100 %). */
 export const LOAD_COLORS = { cold: "#5B9BFF", amber: "#FFB020", red: "#FF3B30" } as const;
@@ -122,7 +126,8 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
   const power: BufferGeometry[] = [];
   const drops: Network["drops"] = {};
   const span = (a: Vector3[], b: Vector3[]) => {
-    for (let k = 0; k < a.length; k++) power.push(wire(a[k], b[k], { sag: MAIN_SAG, radius: 0.02 }));
+    const sag = vary(rand, MAIN_SAG);
+    for (let k = 0; k < a.length; k++) power.push(wire(a[k], b[k], { sag: sag * (1 + k * 0.03), radius: 0.02 }));
   };
   const shift = (vs: Vector3[], dx: number) => vs.map((v) => v.clone().add(new Vector3(dx, 0, 0)));
   const [p1, p2, p3, p4] = poleLt;
@@ -143,10 +148,11 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
     const anchor = facadePoint(h, lx, clamp(eaveOf(h) - 1.4, 4.8, 7.6));
     const src = poleService[k].reduce((best, v) => (v.distanceTo(anchor) < best.distanceTo(anchor) ? v : best));
     drops[h.id] = [];
+    const sag = vary(rand, DROP_SAG);
     // Two-wire service (phase + neutral), 7 cm apart, hanging together.
     for (const dy of [0, -0.07]) {
       const off = new Vector3(0, dy, 0);
-      const g = wire(src.clone().add(off), anchor.clone().add(off), { sag: DROP_SAG, radius: 0.011 });
+      const g = wire(src.clone().add(off), anchor.clone().add(off), { sag, radius: 0.011 });
       drops[h.id].push({ start: indexCount, count: g.index?.count ?? 0 });
       indexCount += g.index?.count ?? 0;
       power.push(g);
@@ -156,13 +162,13 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
 
   // Unpowered-colour wires: incoming 11 kV, HT jumpers, and one telecom cable per pole line.
   const dark: BufferGeometry[] = [];
-  for (const v of txHt) dark.push(wire(v, new Vector3(-14, v.y, v.z), { sag: MAIN_SAG, radius: 0.018 }));
+  for (const v of txHt) dark.push(wire(v, new Vector3(-14, v.y, v.z), { sag: 0.025, radius: 0.018 }));
   for (let k = 0; k < 3; k++) {
     dark.push(wire(txHt[k], txFuse[k], { sag: 0.04, radius: 0.01 }));
     dark.push(wire(txFuse[k], txBush[k], { sag: 0.04, radius: 0.01 }));
   }
   const [t1, t2, t3, t4] = poleTel;
-  const tel = (a: Vector3, b: Vector3) => dark.push(wire(a, b, { sag: TELECOM_SAG, radius: 0.014 }));
+  const tel = (a: Vector3, b: Vector3) => dark.push(wire(a, b, { sag: vary(rand, TELECOM_SAG), radius: 0.014 }));
   tel(t1.clone().setX(-18), t1);
   tel(t1, t2);
   tel(t2, t3);
