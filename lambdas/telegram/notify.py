@@ -62,7 +62,7 @@ def handler(event: dict, context: object = None) -> dict:
     reason = event.get("reason", "")
 
     if kind == "grant":
-        text, status = msg.grant(reason), "your turn now / आपकी बारी"
+        text, status = msg.grant(reason, event), "your turn now / आपकी बारी"
         buttons = {"inline_keyboard": [[{"text": "Switched on ✅", "callback_data": "ack:on"},
                                         {"text": "Not needed", "callback_data": "ack:no"}]]}
         deps.tg.call("sendMessage", {"chat_id": chat_id, "text": text, "reply_markup": buttons})

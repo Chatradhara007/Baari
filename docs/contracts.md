@@ -57,7 +57,9 @@ _Team note 17 Dec: added `want`, `queuePos`, `granted: null`, and the simMin 0 f
  "homeId": "h042", "reason": "granted: 6.2 C, deficit 11.8 C, waited 4 min",
  "loadKva": 81.0, "hotSpotC": 35.2}
 ```
-`homeId` and `reason` are present for `grant`, `revoke`, `served`.
+`homeId` and `reason` are present for `grant`, `revoke`, `served`. A `grant` also carries the numbers behind
+its reason: `tInC`, `deficitC`, `waitedMin` (use these, never parse `reason`).
+_Team note 17 Dec: added `tInC`, `deficitC`, `waitedMin` on `grant` events; additive only._
 
 `baari/run/{runId}/status`
 ```json
