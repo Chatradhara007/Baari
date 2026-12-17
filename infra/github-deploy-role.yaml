@@ -8,6 +8,10 @@ Parameters:
   Repo:
     Type: String
     Default: Chatradhara007/Baari
+  RepoWithIds:
+    Type: String
+    Default: Chatradhara007@189394116/Baari@1500141767
+    Description: Owner@ownerId/Name@repoId, as GitHub writes it in the OIDC sub claim
   CreateOidcProvider:
     Type: String
     Default: "true"
@@ -41,8 +45,12 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
-                # Only workflows running on main (merged code) can deploy.
-                token.actions.githubusercontent.com:sub: !Sub repo:${Repo}:ref:refs/heads/main
+                # Only workflows running on main (merged code) can deploy. GitHub now puts the
+                # owner and repo IDs in the subject (repo:Owner@123/Name@456:...); the plain
+                # form is kept for accounts and repos still on the old format.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${Repo}:ref:refs/heads/main
+                  - !Sub repo:${RepoWithIds}:ref:refs/heads/main
       # Hackathon scope: the SAM stack creates IAM roles, IoT rules, state machines and more.
       # Tighten before any real use.
       ManagedPolicyArns:
