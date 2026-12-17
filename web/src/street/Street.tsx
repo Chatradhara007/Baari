@@ -3,6 +3,9 @@ import { useEffect, useMemo } from "react";
 import { ACESFilmicToneMapping, DirectionalLight, FogExp2, SRGBColorSpace, Vector3 } from "three";
 import { useWorldFrame } from "../data/store";
 import { Houses } from "./Houses";
+import { Infra } from "./Infra";
+import { createKitMaterials, disposeKitMaterials } from "./kit/materials";
+import { STREET_SEED } from "./rng";
 import type { World } from "../data/telemetry";
 
 /** Units are metres. Lane runs along X from 0 to 60, Z is across the lane, Y is up (docs plan). */
@@ -73,6 +76,18 @@ function Moon() {
     return () => void scene.remove(light.target);
   }, [scene, light]);
   return <primitive object={light} />;
+}
+
+/** Houses, poles, transformer and wires, sharing one set of kit materials. */
+function Built({ world }: { world: World }) {
+  const mats = useMemo(() => createKitMaterials(STREET_SEED), []);
+  useEffect(() => () => disposeKitMaterials(mats), [mats]);
+  return (
+    <>
+      <Houses mats={mats} />
+      <Infra mats={mats} world={world} />
+    </>
+  );
 }
 
 /** Placeholder ground under the house rows until kit/ground() exists (snowbanks, drain). */
@@ -147,10 +162,12 @@ export function Street({ world = "baari" }: { world?: World }) {
     >
       <HeroCamera />
       <hemisphereLight args={["#1B2A3A", "#0D1218", 0.6]} />
+      {/* Debug only: `?bright` adds fill light to inspect models. */}
+      {new URLSearchParams(location.search).has("bright") && <ambientLight intensity={2.5} />}
       <Moon />
       <Ground />
       <Lots />
-      <Houses />
+      <Built world={world} />
       <BudgetProbe />
       <ReadyFlag />
     </Canvas>

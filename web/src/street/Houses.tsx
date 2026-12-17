@@ -3,7 +3,7 @@ import { useEffect, useMemo } from "react";
 import { Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { glassInstances, house } from "./kit/house";
 import { streetLayout } from "./kit/layout";
-import { createKitMaterials, disposeKitMaterials } from "./kit/materials";
+import type { KitMaterials } from "./kit/materials";
 import { STREET_SEED, createRng } from "./rng";
 
 /** Per-home handles the telemetry link will use (plan: "streetIndex"). */
@@ -16,8 +16,7 @@ export interface StreetHome {
   labelAt: Vector3;
 }
 
-export function buildHouses(seed: number) {
-  const mats = createKitMaterials(seed);
+export function buildHouses(seed: number, mats: KitMaterials) {
   const layout = streetLayout(seed);
   const root = new Group();
   root.name = "houses";
@@ -45,15 +44,12 @@ export function buildHouses(seed: number) {
     glass: glass.ranges[i],
     labelAt: new Vector3(pl.x, h.height + 1.2, pl.z + (pl.row === "south" ? -1 : 1) * (pl.spec.d / 2)),
   }));
-  const dispose = () => {
-    root.traverse((o) => (o as Mesh).geometry?.dispose());
-    disposeKitMaterials(mats);
-  };
+  const dispose = () => root.traverse((o) => (o as Mesh).geometry?.dispose());
   return { root, homes, layout, dispose };
 }
 
-export function Houses({ seed = STREET_SEED, labels = true }: { seed?: number; labels?: boolean }) {
-  const street = useMemo(() => buildHouses(seed), [seed]);
+export function Houses({ mats, seed = STREET_SEED, labels = true }: { mats: KitMaterials; seed?: number; labels?: boolean }) {
+  const street = useMemo(() => buildHouses(seed, mats), [seed, mats]);
   useEffect(() => street.dispose, [street]);
   return (
     <>
