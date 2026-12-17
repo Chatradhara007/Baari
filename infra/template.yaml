@@ -85,6 +85,109 @@ Resources:
       LogGroupName: !Sub /aws/lambda/baari-whatif-${Stage}
       RetentionInDays: 14
 
+  # ---------- Live evening ----------
+  LiveInitFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-live-init-${Stage}
+      CodeUri: ../lambdas/live/
+      Handler: live.init
+
+  LiveTickFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-live-tick-${Stage}
+      CodeUri: ../lambdas/live/
+      Handler: live.tick
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: iot:DescribeEndpoint
+              Resource: "*"
+            - Effect: Allow
+              Action: iot:Publish
+              Resource:
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/baari/dt/*
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/baari/run/*
+
+  LiveFinishFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-live-finish-${Stage}
+      CodeUri: ../lambdas/live/
+      Handler: live.finish
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - Statement:
+            - Effect: Allow
+              Action: iot:DescribeEndpoint
+              Resource: "*"
+            - Effect: Allow
+              Action: iot:Publish
+              Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/baari/run/*
+
+  LiveStartFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-live-start-${Stage}
+      CodeUri: ../lambdas/live/
+      Handler: live.start
+      Environment:
+        Variables:
+          RESTORE_SM_ARN: !Ref RestoreDTStateMachine
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - StepFunctionsExecutionPolicy: { StateMachineName: !GetAtt RestoreDTStateMachine.Name }
+      Events:
+        Post:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Path: /live/start, Method: POST }
+
+  GetRunFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-get-run-${Stage}
+      CodeUri: ../lambdas/live/
+      Handler: live.get_run
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref Table }
+      Events:
+        Get:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Path: "/runs/{runId}", Method: GET }
+
+  RestoreDTStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub baari-restore-dt-${Stage}
+      DefinitionUri: ../statemachines/restore_dt.asl.json
+      DefinitionSubstitutions:
+        InitFunctionArn: !GetAtt LiveInitFunction.Arn
+        TickFunctionArn: !GetAtt LiveTickFunction.Arn
+        FinishFunctionArn: !GetAtt LiveFinishFunction.Arn
+      Tracing: { Enabled: true }
+      Policies:
+        - LambdaInvokePolicy: { FunctionName: !Ref LiveInitFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref LiveTickFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref LiveFinishFunction }
+
+  # ---------- IoT Core: events into DynamoDB ----------
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-ingest-${Stage}
+      CodeUri: ../lambdas/ingest/
+      Handler: ingest.handler
+      Layers: []
+      Policies:
+        - DynamoDBWritePolicy: { TableName: !Ref Table }
+      Events:
+        DtEvents:
+          Type: IoTRule
+          Properties:
+            AwsIotSqlVersion: "2016-03-23"
+            Sql: "SELECT *, topic(3) AS dtId FROM 'baari/dt/+/event'"
+
 Outputs:
   ApiUrl:
     Description: Base URL for the HTTP API (see docs/contracts.md)
@@ -93,3 +196,5 @@ Outputs:
     Value: !Ref Table
   WhatIfLogGroup:
     Value: !Ref WhatIfLogs
+  RestoreStateMachineArn:
+    Value: !Ref RestoreDTStateMachine

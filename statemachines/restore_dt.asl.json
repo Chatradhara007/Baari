@@ -1,0 +1,39 @@
+{
+  "Comment": "RestoreDT: one live, simulated restoration evening. Step Functions is the clock; each Tick advances every world by stepsPerTick simulation steps and publishes telemetry to IoT Core.",
+  "StartAt": "Init",
+  "States": {
+    "Init": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": { "FunctionName": "${InitFunctionArn}", "Payload.$": "$" },
+      "OutputPath": "$.Payload",
+      "Retry": [{ "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException", "Lambda.SdkClientException"], "IntervalSeconds": 1, "MaxAttempts": 3, "BackoffRate": 2 }],
+      "Next": "Tick"
+    },
+    "Tick": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": { "FunctionName": "${TickFunctionArn}", "Payload.$": "$" },
+      "OutputPath": "$.Payload",
+      "Retry": [{ "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException", "Lambda.SdkClientException"], "IntervalSeconds": 1, "MaxAttempts": 3, "BackoffRate": 2 }],
+      "Next": "AllServed"
+    },
+    "AllServed": {
+      "Type": "Choice",
+      "Choices": [{ "Variable": "$.done", "BooleanEquals": true, "Next": "Finish" }],
+      "Default": "Wait"
+    },
+    "Wait": {
+      "Type": "Wait",
+      "SecondsPath": "$.tickSeconds",
+      "Next": "Tick"
+    },
+    "Finish": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": { "FunctionName": "${FinishFunctionArn}", "Payload.$": "$" },
+      "OutputPath": "$.Payload",
+      "End": true
+    }
+  }
+}
