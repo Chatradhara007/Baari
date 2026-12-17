@@ -10,6 +10,7 @@ Every payload is simulated and says so (`source: "sim"`).
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -64,8 +65,10 @@ def _now() -> str:
 
 def start(event: dict, context: object = None) -> dict:
     try:
-        body = json.loads(event.get("body") or "{}")
-        req = build_request(body)
+        raw = event.get("body") or "{}"
+        if event.get("isBase64Encoded"):
+            raw = base64.b64decode(raw).decode("utf-8")
+        req = build_request(json.loads(raw))
     except (ValueError, TypeError) as exc:
         return {"statusCode": 400, "headers": HEADERS, "body": json.dumps({"error": str(exc)})}
     req["realHomes"] = load_real_homes(req["dtId"])
