@@ -1,6 +1,8 @@
 import { Canvas, useThree } from "@react-three/fiber";
 import { useEffect } from "react";
 import { ACESFilmicToneMapping, FogExp2, SRGBColorSpace, Vector3 } from "three";
+import { useWorldFrame } from "../data/store";
+import type { World } from "../data/telemetry";
 
 /** Units are metres. Lane runs along X from 0 to 60, Z is across the lane, Y is up (docs plan). */
 export const LANE_LENGTH = 60;
@@ -59,9 +61,16 @@ function ReadyFlag() {
   return null;
 }
 
-export function Street() {
+/**
+ * The street is a pure function of the telemetry store: it reads its world's frame from
+ * `useTelemetry` and nothing else (no fetches, no MQTT, no decisions).
+ */
+export function Street({ world = "baari" }: { world?: World }) {
+  const frame = useWorldFrame(world);
   return (
     <Canvas
+      data-world={world}
+      data-sim-min={frame?.simMin ?? ""}
       shadows
       camera={{
         position: HERO_CAMERA.position.toArray(),
