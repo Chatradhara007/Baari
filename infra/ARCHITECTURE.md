@@ -13,6 +13,7 @@ After a winter cut, every heater switches on at once (cold-load pickup) and the 
 | Transformer | IEC 60076-7 top-oil and hot-spot difference equations, ageing rate | standard, ONAN distribution-transformer values from Table 5 |
 | Trip rule | load above 150% for 2 min, or hot-spot above 140 C | assumption, stated in `sim/transformer.py` |
 | Street | 80 homes on a 100 kVA transformer, heater mix 1.0 / 1.5 / 2.0 kW | assumption, default in `Scenario` |
+| `srinagar-night` scenario | air temperature = mean of 6-10 PM IST readings on the coldest evening of `data/srinagar-2024-12.json`; 3 h cut | weather: Open-Meteo observed; homes and cut length: simulated (`sim/scenarios.py`) |
 
 ## The four policies (`sim/policies.py`)
 1. **uncontrolled**: everyone switches on at once (what happens today).
@@ -41,6 +42,7 @@ pytest -q                         # model, policies, lambdas
 python -m sim.bench               # four policies on the default street, milliseconds
 python -m sim.cli summary         # the default evening as a table
 python -m sim.cli whatif          # the same as the /whatif response
+python -m sim.cli summary --scenario srinagar-night   # Srinagar's coldest observed December 2024 evening
 curl -X POST "$API/whatif" -H 'content-type: application/json' -d '{"tempC": -3, "cutHours": 3}'
 curl -X POST "$API/live/start" -H 'content-type: application/json' -d '{"timeScale": 120}'
 curl "$API/evidence"              # 1,000-seed study; add ?runs=1 for the per-seed list
@@ -51,7 +53,8 @@ curl "$API/evidence"              # 1,000-seed study; add ?runs=1 for the per-se
 Use the 30% adoption row first: Baari still protects the transformer when only some homes follow it. At full adoption a plain round robin is as safe on trips, so read **trips together with minutes above rating and life lost**: round robin at partial adoption can avoid a trip while running the transformer above its rating for a long time.
 
 ## Honest limits
-- All homes and weather are simulated unless a phone joins through Telegram (labelled `source: "real"`).
+- All homes and weather are simulated unless a phone joins through Telegram (labelled `source: "real"`), except the
+  `srinagar-night` air temperature, which is Open-Meteo observed data (labelled `provenance`).
 - Model parameters are assumptions with ranges in code, not measurements of a real feeder.
 - Capacity, not policy, limits how fast homes warm: on a 100 kVA street most homes stay below comfort for the whole 2-hour window in every policy. Baari changes who is warm and whether the transformer survives.
 - Kashmir's damage is concentrated in unmetered rural areas; this is a software model of what a smart-meter or plug-based restart could do, not a deployed system.

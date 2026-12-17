@@ -23,6 +23,7 @@ from typing import Callable
 from sim.engine import Evening
 from sim.feeder import Scenario, Street, generate_street, with_real_homes
 from sim.policies import POLICY_NAMES
+from sim.scenarios import apply as apply_named, srinagar_night
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -31,9 +32,10 @@ DT_ID = os.environ.get("DT_ID", "DT-07")
 HEADERS = {"content-type": "application/json", "cache-control": "no-store"}
 DEFAULT_WORLDS = ["uncontrolled", "baari"]
 SCENARIOS = {
-    # Named live scenarios. Temperatures are inputs, labelled; replace with Open-Meteo values
-    # from data/ once fetched.
+    # Named live scenarios. A dict is a set of simulated inputs; a function is a named scenario from
+    # sim/scenarios.py that reads observed data and labels it (`provenance`). Unknown names run "default".
     "default": {"tempC": -3, "cutHours": 3},
+    "srinagar-night": srinagar_night,
 }
 
 Publish = Callable[[str, dict], None]
@@ -91,6 +93,9 @@ def start(event: dict, context: object = None) -> dict:
         "PK": {"S": f"RUN#{req['runId']}"}, "SK": {"S": "SUMMARY"}, "runId": {"S": req["runId"]},
         "kind": {"S": "live"}, "state": {"S": "restoring"}, "startedAt": {"S": _now()},
         "scenario": {"S": json.dumps(req["scenario"])}, "worlds": {"SS": req["worlds"]},
+        "scenarioName": {"S": req["scenarioName"]},
+        **({"provenance": {"S": req["provenance"]}, "weather": {"S": json.dumps(req["weather"])}}
+           if "provenance" in req else {}),
     })
     _client("stepfunctions").start_execution(
         stateMachineArn=os.environ["RESTORE_SM_ARN"], name=req["runId"], input=json.dumps(req))
@@ -102,8 +107,15 @@ def build_request(body: dict) -> dict:
     if not isinstance(body, dict):
         raise ValueError("body must be a JSON object")
     name = body.get("scenario", "default")
-    scen = dict(SCENARIOS.get(name, SCENARIOS["default"]))
-    scen.update(body.get("overrides", {}))
+    entry = SCENARIOS.get(name, SCENARIOS["default"])
+    overrides = body.get("overrides", {})
+    if not isinstance(overrides, dict):
+        raise ValueError("overrides must be a JSON object")
+    meta: dict = {}
+    if callable(entry):
+        scen, meta = apply_named(name, dict(overrides))
+    else:
+        scen = {**entry, **overrides}
     sc = Scenario.from_api(scen)
     worlds = body.get("worlds", DEFAULT_WORLDS)
     if not worlds or any(w not in POLICY_NAMES for w in worlds):
@@ -120,6 +132,7 @@ def build_request(body: dict) -> dict:
         "timeScale": time_scale,
         "tickSeconds": tick_s,
         "stepsPerTick": steps,
+        **({"provenance": meta["provenance"], "weather": meta["weather"]} if meta else {}),
     }
 
 
@@ -158,6 +171,8 @@ def get_run(event: dict, context: object = None) -> dict:
         if sk == "SUMMARY":
             out.update({k: _ddb_plain(v) for k, v in it.items() if k not in ("PK", "SK")})
             out["scenario"] = json.loads(out.get("scenario", "{}"))
+            if "weather" in out:
+                out["weather"] = json.loads(out["weather"])
         elif sk.startswith("POLICY#"):
             out["policies"][sk.split("#", 1)[1]] = json.loads(it["metrics"]["S"])
     if out.get("state") != "done" and os.environ.get("RESTORE_SM_ARN"):
@@ -201,6 +216,11 @@ def _street(req: dict, sc: Scenario) -> Street:
 
 
 
+def _label(req: dict) -> dict:
+    """`provenance` for runs whose inputs include observed data; nothing for all-simulated runs."""
+    return {"provenance": req["provenance"]} if req.get("provenance") else {}
+
+
 def init(req: dict, context: object = None) -> dict:
     sc = Scenario.from_api(req["scenario"])
     street = _street(req, sc)
@@ -214,6 +234,7 @@ def tick(req: dict, context: object = None, publish: Publish | None = None) -> d
     street = _street(req, sc)
     sources = dict(zip(street.ids, street.sources or ["sim"] * street.n))
     run_id, dt_id = req["runId"], req["dtId"]
+    label = _label(req)
     new_state, done, sim_min = {}, True, 0.0
     ts = _now()
     for world, snap in req["state"].items():
@@ -221,16 +242,16 @@ def tick(req: dict, context: object = None, publish: Publish | None = None) -> d
         if ev.k == 0:
             # The moment power comes back: a frame at simMin 0, before any heater has switched on.
             out.append((f"baari/dt/{dt_id}/telemetry",
-                        {"ts": ts, "seq": 0, "runId": run_id, "source": "sim", "world": world, **ev.frame()}))
+                        {"ts": ts, "seq": 0, "runId": run_id, "source": "sim", "world": world, **label, **ev.frame()}))
             ev.events = [{"type": "power_cut", "tMin": 0.0, "reason": f"{sc.cut_hours:g} h cut ends"}] + ev.events
         ev.run(max_steps=req["stepsPerTick"])
         frame = ev.frame()
         out.append((f"baari/dt/{dt_id}/telemetry",
-                    {"ts": ts, "seq": ev.k, "runId": run_id, "source": "sim", "world": world, **frame}))
+                    {"ts": ts, "seq": ev.k, "runId": run_id, "source": "sim", "world": world, **label, **frame}))
         for e in ev.events:
             out.append((f"baari/dt/{dt_id}/event", {
                 "ts": ts, "runId": run_id, "source": sources.get(e.get("homeId"), "sim"), "world": world,
-                "simMin": e.pop("tMin"),
+                **label, "simMin": e.pop("tMin"),
                 "loadKva": frame["loadKva"], "hotSpotC": frame["hotSpotC"], **e}))
         new_state[world] = ev.snapshot()
         done = done and ev.done
@@ -238,7 +259,7 @@ def tick(req: dict, context: object = None, publish: Publish | None = None) -> d
     total = Scenario.from_api(req["scenario"]).horizon_min
     out.append((f"baari/run/{run_id}/status", {"runId": run_id, "state": "done" if done else "restoring",
                                                 "simMin": round(sim_min, 2), "totalMin": total,
-                                                "timeScale": req["timeScale"]}))
+                                                "timeScale": req["timeScale"], **label}))
     _publish_all(out, publish)
     return {**req, "state": new_state, "done": done, "simMin": sim_min}
 
@@ -265,6 +286,6 @@ def finish(req: dict, context: object = None, publish: Publish | None = None) ->
     )
     publish(f"baari/run/{req['runId']}/status", {"runId": req["runId"], "state": "done",
                                                  "simMin": sc.horizon_min, "totalMin": sc.horizon_min,
-                                                 "timeScale": req["timeScale"]})
+                                                 "timeScale": req["timeScale"], **_label(req)})
     log.info(json.dumps({"msg": "live done", "runId": req["runId"], "metrics": summary}))
     return {"runId": req["runId"], "metrics": summary}

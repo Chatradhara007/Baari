@@ -138,6 +138,32 @@ Response:
 {"scenario": "2024-12-03-pulwama", "timeScale": 40, "worlds": ["uncontrolled", "baari"]}
 ```
 returns `{"runId": "r-8f2c"}`. Progress arrives on MQTT.
+Optional `overrides` (an object of /whatif fields) changes the named scenario's inputs.
+
+## Named scenarios (`sim/scenarios.py`)
+
+`"scenario": "srinagar-night"` works on `POST /whatif` (a new optional request field) and `POST /live/start`.
+- `tempC`: mean of the 6 PM to 10 PM IST readings (both ends included) on the coldest such evening in
+  `data/srinagar-2024-12.json`, Open-Meteo hourly `temperature_2m` for Srinagar, December 2024. Observed.
+- `cutHours`: 3, the cut length of the 3 Dec 2024 style evening (`2024-12-03-pulwama`, the default). Simulated input.
+- Homes, heaters and the transformer stay simulated, so `source` stays `"sim"`.
+- The scenario fixes `tempC` and `cutHours`: sending either with it is a 400. Other fields (seed, adoptionPct, ...) apply.
+  If the data file is not deployed, the request is a 400 that names it. Unknown names: /whatif 400, /live/start runs `default`.
+
+Payloads of a named-scenario run add:
+```json
+{"scenarioName": "srinagar-night",
+ "provenance": "weather: Open-Meteo observed; homes and cut length: simulated",
+ "weather": {"source": "Open-Meteo", "place": "Srinagar", "file": "data/srinagar-2024-12.json",
+             "date": "2024-12-..", "meanC": 0, "minC": 0, "readings": 5, "window": "18:00-22:00 IST",
+             "eveningsInFile": 31}}
+```
+- `/whatif` response: all three fields. `GET /runs/{runId}`: all three (`scenarioName` on every new live run).
+- Live MQTT `telemetry`, `event` and `status` payloads: `provenance` only. Show it next to the `source` label.
+- Runs without a named scenario carry none of these fields.
+
+_Team note 17 Dec: added named scenario `srinagar-night`, request field `scenario` on /whatif, and
+`scenarioName`, `provenance`, `weather` on payloads; additive only._
 
 ### `GET /runs/{runId}`
 Returns the `RUN#` summary item plus its policy metrics. `state` is `restoring`, `done` or `failed`.
