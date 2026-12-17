@@ -1,7 +1,7 @@
 /**
  * Maps telemetry to visuals. Reads only the telemetry store (stage + this world's frame) and
  * writes to scene handles from useStreetRefs. Rules (docs/3d-plan.md "Linking the scene"):
- *  - window: heater on -> warm glow; powered, idle -> dim lamp light; queued -> faint blue;
+ *  - window: heater on -> warm glow; powered, idle -> dim lamp light; queued (queuePos) -> faint blue;
  *    cut or tripped -> dark. Two windows show a faint candle during the cut.
  *  - the 4 homes nearest the camera also get a small orange point light while heating.
  *  - power wires: load colour (blue < 70 %, amber 70-100 %, red > 100 %); dark with no power.
@@ -23,7 +23,8 @@ import {
   Vector3,
 } from "three";
 import { useTelemetry, useWorldFrame } from "../data/store";
-import { isQueued, type TelemetryFrame, type World } from "../data/telemetry";
+import { homeForPane, type StreetFrame } from "../data/adapt";
+import type { World } from "../data/telemetry";
 import { loadColor, WIRE_IDLE } from "./Infra";
 import { useStreetRefs, type PaneRef } from "./refs";
 import { createRng } from "./rng";
@@ -53,7 +54,10 @@ const FREEZE_FX = (() => {
   return v !== null && Number.isFinite(Number(v)) ? Number(v) : null;
 })();
 
-type Powered = { on: true; frame: TelemetryFrame | null } | { on: false };
+type Powered = { on: true; frame: StreetFrame | null } | { on: false };
+
+/** Buildings B1-B12 (one home each when telemetry has 12 homes). */
+const BUILDINGS = 12;
 
 /** Target colour of one pane. */
 function paneTarget(p: PaneRef, power: Powered, lit: (inst: number) => boolean, out: Color): Color {
@@ -61,10 +65,11 @@ function paneTarget(p: PaneRef, power: Powered, lit: (inst: number) => boolean, 
   if (p.home < 0) return out.copy(lit(p.instance) ? C.rear : C.dark);
   const f = power.frame;
   if (!f) return out.copy(lit(p.instance) ? C.light : C.dark); // normal evening: lights only
-  const h = f.homes[p.home];
+  const k = homeForPane(p.house, p.home, f.homes.length, BUILDINGS);
+  const h = k === null ? undefined : f.homes[k];
   if (!h) return out.copy(lit(p.instance) ? C.rear : C.dark); // more panes than homes: stairwells
-  if (h.heaterOn) return out.copy(C.heat);
-  if (isQueued(f, h)) return out.copy(C.queued);
+  if (h.on) return out.copy(C.heat);
+  if (h.queuePos !== null) return out.copy(C.queued);
   return out.copy(C.light);
 }
 
@@ -128,7 +133,7 @@ export function Live({ world }: { world: World }) {
   }, [scene, sparks]);
 
   // Mutable state across frames.
-  const st = useRef({ wasOn: false, tripAt: -1, held: null as TelemetryFrame | null, cur: [] as Color[] });
+  const st = useRef({ wasOn: false, tripAt: -1, held: null as StreetFrame | null, cur: [] as Color[] });
   const tmp = useMemo(() => ({ c: new Color(), o: new Object3D(), v: new Vector3() }), []);
 
   useFrame(({ clock }, dt) => {
@@ -148,7 +153,7 @@ export function Live({ world }: { world: World }) {
     if (stage === "restore" && s.wasOn && !power.on) {
       s.tripAt = now;
       sparks.mesh.visible = true;
-      document.body.dataset.trip = String(frame?.simMin ?? ""); // for the shot script
+      document.body.dataset.trip = String(frame?.t ?? ""); // for the shot script
     }
     if (stage !== "restore") s.tripAt = -1;
     if (power.on) s.held = power.on ? power.frame : null;
@@ -180,8 +185,9 @@ export function Live({ world }: { world: World }) {
 
     // Heater point lights follow their home's state.
     for (const { l, pane } of lights.heaters) {
-      const h = shown.on && shown.frame ? shown.frame.homes[pane.home] : undefined;
-      const target = h?.heaterOn ? HEATER_INTENSITY : 0;
+      const f = shown.on ? shown.frame : null;
+      const hk = f ? homeForPane(pane.house, pane.home, f.homes.length, BUILDINGS) : null;
+      const target = f && hk !== null && f.homes[hk]?.on ? HEATER_INTENSITY : 0;
       l.intensity += (target - l.intensity) * k;
     }
     // Lamps.

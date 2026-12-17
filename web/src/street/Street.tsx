@@ -147,7 +147,7 @@ export function Street({ world = "baari" }: { world?: World }) {
   return (
     <Canvas
       data-world={world}
-      data-sim-min={frame?.simMin ?? ""}
+      data-sim-min={frame?.t ?? ""}
       shadows
       camera={{
         position: HERO_CAMERA.position.toArray(),
