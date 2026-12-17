@@ -1,0 +1,24 @@
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: #0e1820;
+  overflow: hidden;
+}
+
+.house-label {
+  font: 600 11px/1 ui-monospace, Menlo, monospace;
+  color: #0e1820;
+  background: #e6edf3;
+  padding: 2px 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.house-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+}

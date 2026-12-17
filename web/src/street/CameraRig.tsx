@@ -1,0 +1,126 @@
+/**
+ * Camera presets (Hero, Aerial plan, Close TX), Free look and Reset. Presets ease in over
+ * 0.8 s. Free look is OrbitControls clamped to +/-60 deg around the view it starts from, never
+ * lower than that view and with limited zoom, so the camera stays above the roofs and the
+ * empty "end of the world" stays out of sight. Close TX adds a dim inspection light at the TX.
+ * `?cam=px,py,pz,tx,ty,tz` (shot script) overrides the first view.
+ */
+import { OrbitControls } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import { FogExp2, MathUtils, Vector3, type PerspectiveCamera } from "three";
+import { useUi, type View } from "../ui/uiStore";
+import { TX_POS } from "./Infra";
+
+interface Pose {
+  position: Vector3;
+  target: Vector3;
+  up: Vector3;
+  fog: number;
+}
+
+const UP = new Vector3(0, 1, 0);
+export const FOG_DENSITY = 0.018;
+
+export const POSES: Record<Exclude<View, "free">, Pose> = {
+  hero: { position: new Vector3(-6, 14, -16), target: new Vector3(24, 3, 2), up: UP, fog: FOG_DENSITY },
+  // Straight down on the lane; screen-up is -z so x runs left to right (south row on top).
+  aerial: { position: new Vector3(30, 58, 0), target: new Vector3(30, 0, 0), up: new Vector3(0, 0, -1), fog: 0.004 },
+  tx: { position: new Vector3(15.5, 6.5, 2.4), target: new Vector3(TX_POS.x, 5.6, TX_POS.z), up: UP, fog: FOG_DENSITY },
+};
+
+const FREE_ARC = MathUtils.degToRad(60);
+const EASE_S = 0.8;
+
+function urlPose(): Pose | null {
+  const v = new URLSearchParams(location.search).get("cam")?.split(",").map(Number);
+  if (v?.length !== 6 || !v.every(Number.isFinite)) return null;
+  return { position: new Vector3(v[0], v[1], v[2]), target: new Vector3(v[3], v[4], v[5]), up: UP, fog: FOG_DENSITY };
+}
+
+export function CameraRig() {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const scene = useThree((s) => s.scene);
+  const view = useUi((s) => s.view);
+  const seq = useUi((s) => s.viewSeq);
+  const target = useMemo(() => new Vector3(), []);
+  const tween = useRef<{ from: Pose; to: Pose; t: number } | null>(null);
+  const first = useRef(true);
+  // The pose Free look starts from.
+  const freeFrom = useRef<Pose>(POSES.hero);
+
+  useEffect(() => {
+    if (view === "free") {
+      tween.current = null;
+      return;
+    }
+    const to = (first.current && urlPose()) || POSES[view];
+    // Free look orbits the street from the hero view (or the ?cam view), never from the
+    // top-down or the close-up pose, whose orbits would pass through houses.
+    freeFrom.current = view === "hero" ? to : POSES.hero;
+    if (first.current) {
+      first.current = false;
+      apply(to, 1, to);
+      return;
+    }
+    const from: Pose = { position: camera.position.clone(), target: target.clone(), up: camera.up.clone(), fog: (scene.fog as FogExp2).density };
+    tween.current = { from, to, t: 0 };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, seq]);
+
+  function apply(a: Pose, k: number, b: Pose) {
+    camera.position.lerpVectors(a.position, b.position, k);
+    target.lerpVectors(a.target, b.target, k);
+    camera.up.lerpVectors(a.up, b.up, k).normalize();
+    // Avoid a degenerate up when looking straight down mid-tween.
+    if (camera.up.lengthSq() < 1e-6) camera.up.copy(b.up);
+    camera.lookAt(target);
+    if (scene.fog instanceof FogExp2) scene.fog.density = MathUtils.lerp(a.fog, b.fog, k);
+  }
+
+  useFrame((_, dt) => {
+    const tw = tween.current;
+    if (!tw) return;
+    tw.t = Math.min(1, tw.t + dt / EASE_S);
+    apply(tw.from, MathUtils.smootherstep(tw.t, 0, 1), tw.to);
+    if (tw.t >= 1) tween.current = null;
+  });
+
+  return (
+    <>
+      {/* Dim cold fill on the lane side of the TX; on only in Close TX (kept mounted: no shader rebuild). */}
+      <pointLight position={[19, 7, 0.5]} color="#9DB7E0" intensity={view === "tx" ? 30 : 0} distance={14} decay={2} />
+      {view === "free" && <FreeLook key={seq} from={freeFrom.current} />}
+    </>
+  );
+}
+
+function FreeLook({ from }: { from: Pose }) {
+  const camera = useThree((s) => s.camera);
+  const scene = useThree((s) => s.scene);
+  const off = from.position.clone().sub(from.target);
+  const az = Math.atan2(off.x, off.z);
+  const dist = off.length();
+  // Never lower or closer than the start pose: the camera stays above the roofs.
+  const polar = Math.acos(off.y / dist);
+  useEffect(() => {
+    camera.up.copy(UP);
+    camera.position.copy(from.position);
+    camera.lookAt(from.target);
+    if (scene.fog instanceof FogExp2) scene.fog.density = FOG_DENSITY;
+  }, [camera, scene, from]);
+  return (
+    <OrbitControls
+      makeDefault
+      target={from.target.toArray()}
+      enablePan={false}
+      enableDamping
+      minAzimuthAngle={az - FREE_ARC}
+      maxAzimuthAngle={az + FREE_ARC}
+      minPolarAngle={MathUtils.degToRad(30)}
+      maxPolarAngle={polar}
+      minDistance={dist * 0.9}
+      maxDistance={dist * 1.3}
+    />
+  );
+}
