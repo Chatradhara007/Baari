@@ -3,7 +3,6 @@ from __future__ import annotations
 
 DTS = {"DT-07": "DT-07, Pulwama (simulated feeder)"}
 BANDS = (16, 18, 20)
-TURN_VALID_MIN = 5
 
 WELCOME = ("Baari makes homes on one transformer take turns when power returns, coldest first, "
            "so the transformer doesn't trip.\n"
@@ -23,6 +22,20 @@ def joined(home_id: str, dt_label: str, lo: int) -> str:
             "/cold if someone at home is too cold; /leave to stop.")
 
 
+def turn_length(event: dict) -> tuple[str, str] | None:
+    """How long a turn lasts in real time at this run's speed, in English and Hindi, or None if the
+    event doesn't say. `turnSimMin` comes from the Baari policy, `timeScale` from the live run."""
+    sim_min, scale = event.get("turnSimMin"), event.get("timeScale")
+    if not sim_min or not scale:
+        return None
+    real_s = float(sim_min) * 60.0 / float(scale)
+    if real_s < 90:
+        secs = max(10, round(real_s / 10) * 10)
+        return f"about {secs} real seconds", f"लगभग {secs} सेकंड"
+    mins = round(real_s / 60)
+    return f"about {mins} real minute{'s' if mins != 1 else ''}", f"लगभग {mins} मिनट"
+
+
 def grant(reason: str, event: dict | None = None) -> str:
     ev = event or {}
     if all(k in ev for k in ("tInC", "deficitC", "waitedMin")):
@@ -32,8 +45,15 @@ def grant(reason: str, event: dict | None = None) -> str:
                f"आपने {ev['waitedMin']:g} मिनट इंतज़ार किया।")
     else:
         why = reason
-    return (f"Your turn: switch your heater on now (valid {TURN_VALID_MIN} min).\n"
-            f"आपकी बारी: अभी हीटर चालू करें ({TURN_VALID_MIN} मिनट तक)।\n\n{why}")
+    length = turn_length(ev)
+    if length is None:
+        head = "Your turn: switch your heater on now.\nआपकी बारी: अभी हीटर चालू करें।"
+    else:
+        en, hi = length
+        head = (f"Your turn: switch your heater on now. At this demo's speed ({ev['timeScale']:g}x) "
+                f"a turn lasts {en} ({ev['turnSimMin']:g} simulated min).\n"
+                f"आपकी बारी: अभी हीटर चालू करें। इस डेमो की रफ़्तार पर बारी {hi} चलती है।")
+    return f"{head}\n\n{why}"
 
 
 GRANT_VOICE_HI = "आपकी बारी आ गई है। अभी अपना हीटर चालू करें।"

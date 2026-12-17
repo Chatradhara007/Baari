@@ -94,6 +94,9 @@ class Baari:
     - A grant lasts until the home is warm (above its band), at least `min_on_min`, and is rotated
       after `max_on_min` if a colder home is waiting.
     - If the meter shows overload (people ignoring turns), the newest grants are revoked.
+
+    A grant event carries `turnSimMin = max_on_min`: with homes still cold, turns end by rotation,
+    so that is the usual length of one turn in simulated minutes.
     """
 
     name = "baari"
@@ -195,7 +198,7 @@ class Baari:
                 events.append(_ev("grant", s.ids[i],
                                   f"granted: {obs.t_in_c[i]:.1f} C, deficit {max(deficit[i], 0):.1f} C, waited {waited[j]:.0f} min",
                                   tInC=round(float(obs.t_in_c[i]), 1), deficitC=round(float(max(deficit[i], 0)), 1),
-                                  waitedMin=round(float(waited[j]))))
+                                  waitedMin=round(float(waited[j])), turnSimMin=self.max_on_min))
         self.queue_pos[:] = 0
         still = [idx[j] for j in order if not self.granted[idx[j]]]
         self.queue_pos[still] = np.arange(1, len(still) + 1)

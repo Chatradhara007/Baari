@@ -31,6 +31,10 @@ log.setLevel(logging.INFO)
 DT_ID = os.environ.get("DT_ID", "DT-07")
 HEADERS = {"content-type": "application/json", "cache-control": "no-store"}
 DEFAULT_WORLDS = ["uncontrolled", "baari"]
+DEFAULT_TIME_SCALE = 40.0
+# Presets set request defaults; fields sent in the request still win. "demo" is slow enough to film a
+# phone getting its turn (see "Recording the phone demo" in infra/ARCHITECTURE.md).
+PRESETS = {"demo": {"timeScale": 5}}
 SCENARIOS = {
     # Named live scenarios. A dict is a set of simulated inputs; a function is a named scenario from
     # sim/scenarios.py that reads observed data and labels it (`provenance`). Unknown names run "default".
@@ -106,6 +110,11 @@ def start(event: dict, context: object = None) -> dict:
 def build_request(body: dict) -> dict:
     if not isinstance(body, dict):
         raise ValueError("body must be a JSON object")
+    preset = body.get("preset")
+    if preset is not None:
+        if preset not in PRESETS:
+            raise ValueError(f"preset must be one of {sorted(PRESETS)}")
+        body = {**PRESETS[preset], **body}
     name = body.get("scenario", "default")
     entry = SCENARIOS.get(name, SCENARIOS["default"])
     overrides = body.get("overrides", {})
@@ -120,9 +129,7 @@ def build_request(body: dict) -> dict:
     worlds = body.get("worlds", DEFAULT_WORLDS)
     if not worlds or any(w not in POLICY_NAMES for w in worlds):
         raise ValueError(f"worlds must be a subset of {list(POLICY_NAMES)}")
-    time_scale = float(min(max(float(body.get("timeScale", 40)), 1.0), 120.0))
-    tick_s = 1  # whole seconds: the Wait state needs an integer
-    steps = max(1, round(time_scale * tick_s / sc.dt_s))
+    tick_s, steps, time_scale = clock(float(body.get("timeScale", DEFAULT_TIME_SCALE)), sc.dt_s)
     return {
         "runId": f"r-{uuid.uuid4().hex[:8]}",
         "dtId": DT_ID,
@@ -132,8 +139,19 @@ def build_request(body: dict) -> dict:
         "timeScale": time_scale,
         "tickSeconds": tick_s,
         "stepsPerTick": steps,
+        **({"preset": preset} if preset else {}),
         **({"provenance": meta["provenance"], "weather": meta["weather"]} if meta else {}),
     }
+
+
+def clock(requested: float, dt_s: float) -> tuple[int, int, float]:
+    """(tickSeconds, stepsPerTick, timeScale actually run). Ticks are whole seconds (the Wait state
+    needs an integer) and whole steps, so a run slower than one step per second ticks less often:
+    5x with 10 s steps is one step every 2 s. The returned timeScale is the real one."""
+    target = min(max(requested, 1.0), 120.0)
+    tick_s = max(1, round(dt_s / target))
+    steps = max(1, round(target * tick_s / dt_s))
+    return tick_s, steps, steps * dt_s / tick_s
 
 
 def load_real_homes(dt_id: str) -> list[dict]:
@@ -251,7 +269,7 @@ def tick(req: dict, context: object = None, publish: Publish | None = None) -> d
         for e in ev.events:
             out.append((f"baari/dt/{dt_id}/event", {
                 "ts": ts, "runId": run_id, "source": sources.get(e.get("homeId"), "sim"), "world": world,
-                **label, "simMin": e.pop("tMin"),
+                **label, "timeScale": req["timeScale"], "simMin": e.pop("tMin"),
                 "loadKva": frame["loadKva"], "hotSpotC": frame["hotSpotC"], **e}))
         new_state[world] = ev.snapshot()
         done = done and ev.done

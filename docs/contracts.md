@@ -74,6 +74,10 @@ _Team note 17 Dec (later): added `voltageV`, `ratedV`, `voltageSource`, and `vol
 `homeId` and `reason` are present for `grant`, `revoke`, `served`. A `grant` also carries the numbers behind
 its reason: `tInC`, `deficitC`, `waitedMin` (use these, never parse `reason`).
 _Team note 17 Dec: added `tInC`, `deficitC`, `waitedMin` on `grant` events; additive only._
+Live events also carry the run's `timeScale` (simulated seconds per real second). A `grant` carries `turnSimMin`,
+the usual length of a turn in simulated minutes (Baari's rotation time; with homes still cold turns end by rotation),
+so real minutes = `turnSimMin / timeScale`.
+_Team note 17 Dec (demo): added `timeScale` on live events and `turnSimMin` on `grant`; additive only._
 
 `baari/run/{runId}/status`
 ```json
@@ -146,6 +150,12 @@ Response:
 ```
 returns `{"runId": "r-8f2c"}`. Progress arrives on MQTT.
 Optional `overrides` (an object of /whatif fields) changes the named scenario's inputs.
+Optional `preset`: `"demo"` sets `timeScale` to 5 for filming a phone (fields in the request still win; unknown
+presets are a 400). Without `preset` nothing changes: `timeScale` 40.
+The run ticks in whole seconds and whole 10 s steps, so speeds below 10x tick less often (5x: one step every
+`tickSeconds` = 2 s). `timeScale` in the run and on MQTT is the speed actually run, which can differ from the
+one asked for (e.g. 25 runs at 20). `status` arrives once per tick, so every `tickSeconds`.
+_Team note 17 Dec (demo): added `preset`; `timeScale` now reports the speed actually run; additive only._
 
 ## Named scenarios (`sim/scenarios.py`)
 
@@ -212,7 +222,9 @@ _Team note 17 Dec: `runs` is now opt-in (`?runs=1`); everything else unchanged._
 ## Telegram bot
 
 - `/join DT-07` -> buttons 16 / 18 / 20 C for `comfortLo`; creates `HOME#` with `source: "telegram"`.
-- On grant: "Your turn: switch on now (valid 5 min)" with buttons [Switched on] [Not needed]; Polly Hindi voice note attached.
+- On grant: "Your turn: switch your heater on now. At this demo's speed (5x) a turn lasts about 4 real minutes
+  (20 simulated min)", from the event's `turnSimMin` and `timeScale` (seconds under 90 s; no time claim if either is
+  missing), with buttons [Switched on] [Not needed]; Polly Hindi voice note attached.
 - `/status` -> "You're 3rd, about 2 min". `/cold` raises the comfort-deficit flag, once per evening.
 
 ## Security
