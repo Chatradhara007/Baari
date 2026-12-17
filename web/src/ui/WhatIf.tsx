@@ -5,11 +5,11 @@
  * recording the street plays (street12). The 3D street is not affected.
  */
 import { useEffect, useRef, useState } from "react";
-import { Bar, BarChart, Cell, Tooltip, XAxis, YAxis } from "recharts";
 import { API_BASE, postWhatif, WHATIF_RANGES, type PolicyMetrics, type WhatifRequest, type WhatifResponse } from "../data/api";
 import { useTelemetry } from "../data/store";
-import { WORLDS, type World } from "../data/telemetry";
+import { WORLDS } from "../data/telemetry";
 import { muted, panel, POLICY_COLOR } from "./panel";
+import { fmt, PolicyBars } from "./PolicyBars";
 
 const FIELDS: { key: keyof WhatifRequest; label: string; unit: string }[] = [
   { key: "tempC", label: "outside", unit: "°C" },
@@ -29,7 +29,6 @@ const METRICS: { key: keyof PolicyMetrics; label: string; unit: string; digits: 
   { key: "maxWaitMin", label: "max wait", unit: "min", digits: 0 },
 ];
 
-const fmt = (v: number, digits: number) => v.toFixed(digits);
 
 type Status = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; res: WhatifResponse };
 
@@ -163,56 +162,10 @@ function Results({ res }: { res: WhatifResponse }) {
       </table>
       <div data-testid="whatif-chart" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 12px", marginTop: 10 }}>
         {METRICS.map((m) => (
-          <MetricBars key={m.key} metric={m} worlds={worlds} res={res} />
+          <PolicyBars key={m.key} label={m.label} unit={m.unit} digits={m.digits} data={worlds.map((w) => ({ world: w, value: res.policies[w]!.metrics[m.key] as number }))} />
         ))}
       </div>
     </div>
-  );
-}
-
-/** One metric, one horizontal bar per policy, named on the axis and labelled with its value. */
-function MetricBars({ metric, worlds, res }: { metric: (typeof METRICS)[number]; worlds: World[]; res: WhatifResponse }) {
-  const data = worlds.map((w) => ({ world: w, value: res.policies[w]!.metrics[metric.key] as number }));
-  const max = Math.max(...data.map((d) => d.value));
-  return (
-    <figure style={{ margin: 0 }}>
-      <figcaption style={{ ...muted, marginBottom: 2 }}>
-        {metric.label}
-        {metric.unit && ` (${metric.unit})`}
-      </figcaption>
-      <BarChart width={284} height={96} data={data} layout="vertical" margin={{ top: 0, right: 0, bottom: 0, left: 0 }} barCategoryGap={2}>
-        <XAxis type="number" hide domain={[0, max > 0 ? max : 1]} />
-        <YAxis type="category" dataKey="world" width={92} tickLine={false} axisLine={false} tick={{ fill: "#cfd8e0", fontSize: 11 }} />
-        {/* Values on a right-hand axis, so a zero (no bar) still shows its number. */}
-        <YAxis
-          yAxisId="values"
-          orientation="right"
-          type="category"
-          dataKey="world"
-          width={44}
-          tickLine={false}
-          axisLine={false}
-          tick={{ fill: "#cfd8e0", fontSize: 11 }}
-          tickFormatter={(w: string) => fmt(data.find((d) => d.world === w)?.value ?? NaN, metric.digits)}
-        />
-        <Tooltip
-          cursor={{ fill: "rgba(230,237,243,0.06)" }}
-          content={({ active, payload }) =>
-            active && payload?.length ? (
-              <div style={{ ...panel, padding: "4px 6px" }}>
-                {payload[0].payload.world}: {fmt(payload[0].payload.value, metric.digits)}
-                {metric.unit && ` ${metric.unit}`}
-              </div>
-            ) : null
-          }
-        />
-        <Bar dataKey="value" barSize={12} radius={[0, 4, 4, 0]} isAnimationActive={false}>
-          {data.map((d) => (
-            <Cell key={d.world} fill={POLICY_COLOR[d.world]} />
-          ))}
-        </Bar>
-      </BarChart>
-    </figure>
   );
 }
 
