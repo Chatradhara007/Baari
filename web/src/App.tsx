@@ -8,12 +8,14 @@ import { Legend } from "./ui/Legend";
 import { TxCard } from "./ui/TxCard";
 import { ViewBar } from "./ui/ViewBar";
 import { WhatIf } from "./ui/WhatIf";
+import { FeedBadge } from "./ui/FeedBadge";
+import { startFeed } from "./data/feed";
 
 /**
  * Debug query params: `world` (which world the street shows), `t` (start at simMin t), `play`,
- * `mock` (recording name in public/mock; default street12).
+ * `mock` (recording name in public/mock; default street12), `replay` (skip live: shots, tests).
  */
-function params(): { world: World; t: number | null; play: boolean; mock: string | undefined } {
+function params(): { world: World; t: number | null; play: boolean; mock: string | undefined; replay: boolean } {
   const q = new URLSearchParams(location.search);
   const w = q.get("world") as World | null;
   const t = Number(q.get("t"));
@@ -22,26 +24,34 @@ function params(): { world: World; t: number | null; play: boolean; mock: string
     t: q.has("t") && Number.isFinite(t) ? t : null,
     play: q.has("play"),
     mock: q.get("mock") ?? undefined,
+    replay: q.has("replay") || q.has("mock"),
   };
 }
 
 export function App() {
-  const { world, t, play, mock } = params();
+  const { world, t, play, mock, replay } = params();
   useEffect(() => {
-    void useTelemetry
-      .getState()
-      .load(mock)
-      .then(() => {
+    const stopFeed = startFeed({
+      forceReplay: replay,
+      replay: async () => {
+        const s = useTelemetry.getState();
+        await s.load(mock);
         if (t !== null) useTelemetry.getState().scrub(t);
         if (play) useTelemetry.getState().play();
-      });
-    return startClock();
-  }, [t, play, mock]);
+      },
+    });
+    const stopClock = startClock();
+    return () => {
+      stopFeed();
+      stopClock();
+    };
+  }, [t, play, mock, replay]);
   return (
     <>
       <Street world={world} />
       <DebugHud />
       <ViewBar />
+      <FeedBadge />
       <TxCard world={world} />
       <Legend />
       <WhatIf />
