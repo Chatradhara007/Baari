@@ -39,3 +39,13 @@ export function pick<T>(rand: Rand, items: readonly T[]): T {
 export function jitter(rand: Rand, value: number, spread: number): number {
   return value * (1 + range(rand, -spread, spread));
 }
+
+/** Fisher-Yates shuffle into a new array (same result in every JS engine, unlike sort). */
+export function shuffle<T>(rand: Rand, items: readonly T[]): T[] {
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
