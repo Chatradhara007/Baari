@@ -177,7 +177,8 @@ def execution_status(run_id: str) -> dict:
         ex = sfn.describe_execution(executionArn=arn)
         out = {"status": ex["status"], "error": ex.get("error"), "cause": (ex.get("cause") or "")[:500] or None}
         hist = sfn.get_execution_history(executionArn=arn, reverseOrder=True, maxResults=20)["events"]
-        out["ticks"] = sum(1 for e in hist if e["type"] == "TaskStateEntered")
+        entered = next((e for e in hist if e["type"].endswith("StateEntered")), None)
+        out["lastState"] = entered["stateEnteredEventDetails"]["name"] if entered else None
         failed = next((e for e in hist if e["type"].endswith("Failed")), None)
         if failed:
             details = next((v for k, v in failed.items() if k.endswith("EventDetails")), {})
