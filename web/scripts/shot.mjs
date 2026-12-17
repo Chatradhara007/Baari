@@ -7,9 +7,10 @@ import { createServer } from "vite";
 import { chromium } from "playwright";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// SHOT_OUT and SHOT_QUERY (e.g. "cam=30,8,0,30,5,8") let you save extra debug views.
+// SHOT_OUT and SHOT_QUERY (e.g. "cam=30,8,0,30,5,8&t=30&world=uncontrolled&bright") save extra views.
 const out = resolve(root, process.env.SHOT_OUT ?? "shots/hero.png");
-const query = process.env.SHOT_QUERY ? `?${process.env.SHOT_QUERY}` : "";
+// Default: 30 simulated minutes into the baari world, so the scene shows a real frame.
+const query = `?${process.env.SHOT_QUERY ?? "t=30"}`;
 
 const server = await createServer({ root, logLevel: "error", server: { port: 0, host: "127.0.0.1" } });
 let browser;
