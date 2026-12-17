@@ -36,6 +36,29 @@ export interface TelemetryFrame {
   homes: HomeState[];
 }
 
+/** Event types from `baari/dt/{dtId}/event` (docs/contracts.md). */
+export type EventType = "power_cut" | "power_restored" | "trip" | "grant" | "revoke" | "served";
+const EVENT_TYPES: readonly EventType[] = ["power_cut", "power_restored", "trip", "grant", "revoke", "served"];
+
+export interface SimEvent {
+  world: World;
+  simMin: number;
+  type: EventType;
+  homeId?: string;
+  reason?: string;
+}
+
+export function isSimEvent(v: unknown): v is SimEvent {
+  return (
+    isObj(v) &&
+    isWorld(v.world) &&
+    isNum(v.simMin) &&
+    EVENT_TYPES.includes(v.type as EventType) &&
+    (v.homeId === undefined || isStr(v.homeId)) &&
+    (v.reason === undefined || isStr(v.reason))
+  );
+}
+
 /** One recorded live run, as written by web/scripts/mock_live.py. */
 export interface Recording {
   source: Source;
@@ -45,6 +68,8 @@ export interface Recording {
   worlds: World[];
   /** Frames per world, sorted by simMin. */
   frames: Partial<Record<World, TelemetryFrame[]>>;
+  /** Events per world, sorted by simMin. Empty when the file has none. */
+  events: Partial<Record<World, SimEvent[]>>;
   /** Last simMin over all worlds. */
   durationMin: number;
 }
@@ -104,6 +129,12 @@ export function parseRecording(raw: unknown): Recording {
     durationMin = Math.max(durationMin, list[list.length - 1].simMin);
   }
   const worlds = WORLDS.filter((w) => frames[w]);
+  const events: Recording["events"] = {};
+  (Array.isArray(raw.events) ? raw.events : []).forEach((e, i) => {
+    if (!isSimEvent(e)) throw new Error(`events[${i}] does not match the contract event`);
+    (events[e.world] ??= []).push(e);
+  });
+  for (const list of Object.values(events)) list.sort((a, b) => a.simMin - b.simMin);
   return {
     source: raw.source,
     runId: isStr(raw.runId) ? raw.runId : "unknown",
@@ -111,6 +142,7 @@ export function parseRecording(raw: unknown): Recording {
     scenario: isObj(raw.scenario) ? raw.scenario : {},
     worlds,
     frames,
+    events,
     durationMin,
   };
 }
@@ -158,3 +190,15 @@ export const LOWEST_COMFORT_C = 16;
  */
 export const isQueued = (f: TelemetryFrame, h: HomeState): boolean =>
   f.powerOn && h.granted === false && !h.heaterOn && h.tIn < LOWEST_COMFORT_C;
+
+/** First event at or after simMin t that matches, or null. */
+export function nextEvent(events: readonly SimEvent[] | undefined, t: number, match: (e: SimEvent) => boolean): SimEvent | null {
+  return events?.find((e) => e.simMin >= t && match(e)) ?? null;
+}
+
+/** Last event at or before simMin t that matches, or null. */
+export function lastEvent(events: readonly SimEvent[] | undefined, t: number, match: (e: SimEvent) => boolean): SimEvent | null {
+  if (!events) return null;
+  for (let i = events.length - 1; i >= 0; i--) if (events[i].simMin <= t && match(events[i])) return events[i];
+  return null;
+}
