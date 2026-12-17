@@ -1,20 +1,25 @@
 /**
- * Hover card for a house: one row per home in it (room °C, heating / on / queued / dark, turn
- * ETA), the hovered window's home first. Hovering the TX shows a hint to click.
+ * Hover card for a house: one row per home in it (room °C, heating / on / queued / dark, and
+ * "Turn #n" while waiting in Baari's line), the hovered window's home first. Hovering the TX
+ * shows a hint to click.
  */
 import { useTelemetry } from "../data/store";
-import { homeStatus, homeTurn, type HomeStatus } from "../data/insights";
+import { homeForPane } from "../data/adapt";
+import { homeStatus, turnLabel, type HomeStatus } from "../data/insights";
 import type { World } from "../data/telemetry";
 import { useStreetRefs } from "../street/refs";
 import { WINDOW_HEX } from "../street/Live";
 import { muted, panel, swatch } from "./panel";
 import { useUi } from "./uiStore";
 
+/** Buildings B1-B12 (one home each when telemetry has 12 homes). */
+const BUILDINGS = 12;
+
 const STATUS_COLOR: Record<HomeStatus, string> = { ...WINDOW_HEX, dark: "#2A3138" };
 
 export function HoverCard({ world }: { world: World }) {
   const hover = useUi((s) => s.hover);
-  const { recording, t, stage } = useTelemetry();
+  const { recording, stage } = useTelemetry();
   const frame = useTelemetry((s) => s.frames[world] ?? null);
   const panes = useStreetRefs((s) => s.panes);
   if (!hover) return null;
@@ -34,13 +39,19 @@ export function HoverCard({ world }: { world: World }) {
       </div>
     );
   }
-  const homes = [...new Set(panes.filter((p) => p.house === hover.house && p.home >= 0).map((p) => p.home))].sort((a, b) =>
-    a === hover.home ? -1 : b === hover.home ? 1 : a - b,
-  );
+  const n = frame?.homes.length ?? 0;
+  const own = (home: number) => homeForPane(hover.house, home, n, BUILDINGS);
+  const hovered = hover.home === null ? null : own(hover.home);
+  const homes = [...new Set(panes.filter((p) => p.house === hover.house).map((p) => own(p.home)))]
+    .filter((k): k is number => k !== null)
+    .sort((a, b) => (a === hovered ? -1 : b === hovered ? 1 : a - b));
   return (
     <div style={pos} data-testid="hover-card">
       <div>
-        <b>{hover.house}</b> <span style={muted}>· {homes.length} homes · {recording?.source === "real" ? "real" : "simulated"}</span>
+        <b>{hover.house}</b>{" "}
+        <span style={muted}>
+          · {homes.length} {homes.length === 1 ? "home" : "homes"} · {recording?.source === "real" ? "real" : "simulated"}
+        </span>
       </div>
       {!frame || !recording ? (
         <div style={muted}>{stage === "cut" ? "power cut · no telemetry yet" : "normal evening · no telemetry yet"}</div>
@@ -49,15 +60,16 @@ export function HoverCard({ world }: { world: World }) {
           const h = frame.homes[k];
           if (!h) return null;
           const st = homeStatus(frame, h);
+          const turn = turnLabel(h);
           return (
-            <div key={k} style={{ fontWeight: k === hover.home ? 700 : 400, whiteSpace: "nowrap" }}>
+            <div key={k} style={{ fontWeight: k === hovered ? 700 : 400, whiteSpace: "nowrap" }}>
               <span style={swatch(STATUS_COLOR[st])} />
-              {h.id} · {h.tIn.toFixed(1)} °C · {st} · <span style={muted}>{homeTurn(recording, world, frame, h, t)}</span>
+              {h.id} · {h.roomC.toFixed(1)} °C · {st}
+              {turn && <b> · {turn}</b>}
             </div>
           );
         })
       )}
-      {frame && recording && <div style={{ ...muted, marginTop: 4 }}>ETA from the recorded run</div>}
     </div>
   );
 }
