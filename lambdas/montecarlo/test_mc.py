@@ -118,3 +118,17 @@ def test_evidence_errors():
     assert mc.evidence({}, ddb=ddb)["statusCode"] == 404
     assert mc.evidence({"queryStringParameters": {"studyId": "nope"}}, ddb=ddb)["statusCode"] == 404
     assert mc.evidence({"queryStringParameters": {"studyId": "bad id!"}}, ddb=ddb)["statusCode"] == 400
+
+
+def test_state_machine_fans_out_1000_seeds_then_aggregates():
+    from pathlib import Path
+
+    asl = json.loads((Path(__file__).parents[2] / "statemachines" / "montecarlo.asl.json").read_text())
+    states = asl["States"]
+    assert states["Prepare"]["Parameters"]["seedList.$"] == "States.ArrayRange(1, 1000, 1)"
+    assert states["Prepare"]["Parameters"]["seeds"] == 1000
+    run = states["RunSeeds"]
+    assert run["ItemProcessor"]["ProcessorConfig"]["Mode"] == "DISTRIBUTED"
+    assert set(run["ItemSelector"]) == {"studyId.$", "seed.$"}  # what mc.seed reads
+    assert run["ResultPath"] is None and run["Next"] == "Aggregate"
+    assert set(states["Aggregate"]["Parameters"]["Payload"]) == {"studyId.$", "seeds.$"}
