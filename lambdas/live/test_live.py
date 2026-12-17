@@ -1,0 +1,63 @@
+import json
+
+import pytest
+
+import live
+from sim.engine import simulate
+from sim.feeder import Scenario, generate_street
+
+
+def test_build_request_defaults_and_validation():
+    req = live.build_request({})
+    assert req["worlds"] == ["uncontrolled", "baari"]
+    assert req["stepsPerTick"] == 4  # 40x, 1 s ticks, 10 s steps
+    with pytest.raises(ValueError):
+        live.build_request({"worlds": ["magic"]})
+
+
+def test_tick_loop_matches_batch_run_and_publishes_contract_topics():
+    req = live.build_request({"timeScale": 120})
+    state = live.init(req)
+    sent = []
+    pub = lambda topic, payload: sent.append((topic, json.loads(json.dumps(payload))))
+    ticks = 0
+    while not state["done"]:
+        state = live.tick(json.loads(json.dumps(state)), publish=pub)
+        ticks += 1
+    assert ticks == 60  # 120 min at 120x with 1 s ticks
+
+    sc = Scenario.from_api(req["scenario"])
+    street = generate_street(sc)
+    from sim.engine import Evening
+    for world in req["worlds"]:
+        live_metrics = Evening.restore(street, sc, world, state["state"][world]).metrics()
+        assert live_metrics == simulate(street, sc, world).metrics
+
+    topics = {t for t, _ in sent}
+    assert topics == {"baari/dt/DT-07/telemetry", "baari/dt/DT-07/event", f"baari/run/{req['runId']}/status"}
+    tele = [p for t, p in sent if t.endswith("telemetry")]
+    assert all(p["source"] == "sim" and p["world"] in req["worlds"] for p in tele)
+    events = [p for t, p in sent if t.endswith("/event")]
+    types = {(p["world"], p["type"]) for p in events}
+    assert ("uncontrolled", "trip") in types
+    assert ("baari", "grant") in types
+    assert ("baari", "power_cut") in types
+    assert all("simMin" in p and "reason" in p for p in events)
+
+
+def test_start_rejects_bad_body():
+    assert live.start({"body": "[]"})["statusCode"] == 400
+
+
+def test_real_home_events_are_labelled_real():
+    req = live.build_request({"timeScale": 120})
+    req["realHomes"] = [{"homeId": "tg-1", "comfortLo": 18, "cold": True}]
+    state = live.init(req)
+    sent = []
+    while not state["done"]:
+        state = live.tick(json.loads(json.dumps(state)), publish=lambda t, p: sent.append(p))
+    mine = [p for p in sent if p.get("homeId") == "tg-1"]
+    assert mine and all(p["source"] == "real" for p in mine)
+    assert any(p["type"] == "grant" and p["world"] == "baari" for p in mine)
+    tele = [p for p in sent if "homes" in p]
+    assert tele[0]["homes"][0] == {**tele[0]["homes"][0], "id": "tg-1", "source": "real"}

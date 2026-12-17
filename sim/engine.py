@@ -1,4 +1,10 @@
-"""Runs one simulated evening for a policy, and all four policies on the identical evening."""
+"""Runs one simulated evening for a policy, and all four policies on the identical evening.
+
+`Evening` is the single implementation of the evening. The batch path (`simulate`, used by
+/whatif and the Monte Carlo study) runs it to the end in one go; the live path steps it a few
+ticks at a time and saves/restores it between Lambda invocations with `snapshot()`/`restore()`.
+The street itself is never stored: it is regenerated from the scenario seed.
+"""
 from __future__ import annotations
 
 import time
@@ -27,155 +33,254 @@ class RunResult:
         return out
 
 
-def simulate(street: Street, sc: Scenario, policy_name: str) -> RunResult:
-    """Simulate `horizon_min` minutes after restoration under one policy."""
-    policy = make_policy(policy_name, street, sc)
-    dt_min = sc.dt_s / 60.0
-    steps = street.base_kw_noise.shape[0]
-    per_minute = max(1, int(round(60.0 / sc.dt_s)))
-    control_every = max(1, int(round(CONTROL_INTERVAL_S / sc.dt_s)))
-    trip_steps = int(round(tx.TRIP_OVERLOAD_MIN / dt_min))
-    rated_kva = sc.rated_kva
-    t_out = sc.temp_c
+class Evening:
+    """One policy on one simulated street, from the moment power is restored."""
 
-    # State at restoration: homes and oil cooled through the cut.
-    x = home.step(street.x_at_cut, home.discretise(street.thermal, sc.cut_hours), np.zeros(street.n), t_out)
-    t_in = x[:, 0]
-    wants = street.wants_at_cut.copy()
-    xf = tx.steady_state(sc.pre_cut_load_pct / 100.0, t_out)
-    xf = tx.de_energised(xf, t_out, sc.cut_hours * 60.0)
-    disc = home.discretise(street.thermal, sc.dt_s / 3600.0)
-    free = ~street.controlled | street.ignorer
-    base_kw = np.clip(street.base_kw_mean[None, :] + street.base_kw_noise, 0.05, None)
+    def __init__(self, street: Street, sc: Scenario, policy_name: str) -> None:
+        self.street = street
+        self.sc = sc
+        self.policy_name = policy_name
+        self.policy = make_policy(policy_name, street, sc)
+        self.dt_min = sc.dt_s / 60.0
+        self.steps = street.base_kw_noise.shape[0]
+        self.per_minute = max(1, int(round(60.0 / sc.dt_s)))
+        self.control_every = max(1, int(round(CONTROL_INTERVAL_S / sc.dt_s)))
+        self.trip_steps = int(round(tx.TRIP_OVERLOAD_MIN / self.dt_min))
+        self.disc = home.discretise(street.thermal, sc.dt_s / 3600.0)
+        self.free = ~street.controlled | street.ignorer
+        self.base_kw = np.clip(street.base_kw_mean[None, :] + street.base_kw_noise, 0.05, None)
+        n = street.n
 
-    power_on = True
-    dark_until = np.inf
-    over150_run = 0
-    allowed = np.ones(street.n, dtype=bool)
-    heater_on = np.zeros(street.n, dtype=bool)
-    load_kw = 0.0
-    events: list[dict] = [{"type": "power_restored", "tMin": 0.0, "reason": f"after {sc.cut_hours:g} h cut"}]
+        # State at restoration: homes and oil cooled through the cut.
+        self.k = 0
+        self.x = home.step(street.x_at_cut, home.discretise(street.thermal, sc.cut_hours), np.zeros(n), sc.temp_c)
+        self.wants = street.wants_at_cut.copy()
+        xf = tx.de_energised(tx.steady_state(sc.pre_cut_load_pct / 100.0, sc.temp_c), sc.temp_c, sc.cut_hours * 60.0)
+        self.xf = xf
+        self.power_on = True
+        self.dark_until = float("inf")
+        self.over150_run = 0
+        self.allowed = np.ones(n, dtype=bool)
+        self.heater_on = np.zeros(n, dtype=bool)
+        self.load_kw = 0.0
+        self.load_pct = 0.0
+        self.events: list[dict] = [{"type": "power_restored", "tMin": 0.0, "reason": f"after {sc.cut_hours:g} h cut"}]
 
-    n_min = steps // per_minute
-    tr_load = np.zeros(n_min)
-    tr_hs = np.zeros(n_min)
-    tr_oil = np.zeros(n_min)
-    tr_mean = np.zeros(n_min)
-    tr_min = np.zeros(n_min)
-    tr_on = np.zeros(n_min, dtype=int)
-    tr_power = np.zeros(n_min, dtype=bool)
+        # Metric accumulators.
+        self.trips = 0
+        self.first_trip: float | None = None
+        self.peak_pct = 0.0
+        self.peak_hs = -1e9
+        self.over100 = 0.0
+        self.over150 = 0.0
+        self.lol = 0.0
+        self.deg_min = np.zeros(n)
+        self.warm_seen = self.t_in >= street.comfort_lo
+        self.last_warm: float | None = 0.0 if self.warm_seen.all() else None
+        self.first_heat = np.full(n, np.nan)
+        self.min_indoor = float(self.t_in.min())
 
-    trips = 0
-    first_trip = None
-    peak_pct = 0.0
-    peak_hs = -1e9
-    over100 = over150 = 0.0
-    lol = 0.0
-    deg_min = np.zeros(street.n)
-    warm_seen = t_in >= street.comfort_lo
-    last_warm = 0.0 if warm_seen.all() else None
-    first_heat = np.full(street.n, np.nan)
-    min_indoor = float(t_in.min())
+        # Per-minute trace.
+        n_min = self.steps // self.per_minute
+        self.tr = {
+            "loadPct": np.zeros(n_min), "hotSpotC": np.zeros(n_min), "topOilC": np.zeros(n_min),
+            "meanIndoorC": np.zeros(n_min), "minIndoorC": np.zeros(n_min),
+            "heatersOn": np.zeros(n_min, dtype=int), "powerOn": np.zeros(n_min, dtype=bool),
+        }
 
-    for k in range(steps):
-        t_min = k * dt_min
-        if not power_on and t_min >= dark_until:
-            power_on = True
-            events.append({"type": "power_restored", "tMin": t_min, "reason": "reclosed after trip"})
+    @property
+    def t_in(self) -> np.ndarray:
+        return self.x[:, 0]
 
-        if power_on:
-            wants = home.update_wants(wants, t_in, street.comfort_lo, street.comfort_hi)
-        if k % control_every == 0:
-            obs = Observation(t_min, t_in, wants, heater_on, load_kw, xf.hot_spot_c(), power_on)
-            dec = policy.decide(obs)
-            allowed = dec.allowed
+    @property
+    def t_min(self) -> float:
+        return self.k * self.dt_min
+
+    @property
+    def done(self) -> bool:
+        return self.k >= self.steps
+
+    def step(self) -> None:
+        s, sc, k = self.street, self.sc, self.k
+        t_min = k * self.dt_min
+        if not self.power_on and t_min >= self.dark_until:
+            self.power_on = True
+            self.events.append({"type": "power_restored", "tMin": t_min, "reason": "reclosed after trip"})
+
+        if self.power_on:
+            self.wants = home.update_wants(self.wants, self.t_in, s.comfort_lo, s.comfort_hi)
+        if k % self.control_every == 0:
+            obs = Observation(t_min, self.t_in, self.wants, self.heater_on, self.load_kw, self.xf.hot_spot_c(), self.power_on)
+            dec = self.policy.decide(obs)
+            self.allowed = dec.allowed
             for e in dec.events:
                 e["tMin"] = t_min
-                events.append(e)
+                self.events.append(e)
 
-        if power_on:
-            heater_on = wants & (allowed | free)
-            load_kw = float(street.heater_kw[heater_on].sum() + base_kw[k].sum())
+        if self.power_on:
+            self.heater_on = self.wants & (self.allowed | self.free)
+            self.load_kw = float(s.heater_kw[self.heater_on].sum() + self.base_kw[k].sum())
         else:
-            heater_on = np.zeros(street.n, dtype=bool)
-            load_kw = 0.0
-        load_pct = tx.kw_to_kva(load_kw) / rated_kva * 100.0
+            self.heater_on = np.zeros(s.n, dtype=bool)
+            self.load_kw = 0.0
+        load_pct = tx.kw_to_kva(self.load_kw) / sc.rated_kva * 100.0
+        self.load_pct = load_pct
 
-        xf = tx.step(xf, load_pct / 100.0, t_out, dt_min)
-        hs = xf.hot_spot_c()
-        lol += tx.relative_ageing(hs) * dt_min
-        peak_pct = max(peak_pct, load_pct)
-        peak_hs = max(peak_hs, hs)
+        self.xf = tx.step(self.xf, load_pct / 100.0, sc.temp_c, self.dt_min)
+        hs = self.xf.hot_spot_c()
+        self.lol += tx.relative_ageing(hs) * self.dt_min
+        self.peak_pct = max(self.peak_pct, load_pct)
+        self.peak_hs = max(self.peak_hs, hs)
         if load_pct > 100.0:
-            over100 += dt_min
+            self.over100 += self.dt_min
         if load_pct > tx.TRIP_OVERLOAD_PCT:
-            over150 += dt_min
-            over150_run += 1
+            self.over150 += self.dt_min
+            self.over150_run += 1
         else:
-            over150_run = 0
-        if power_on and (over150_run >= trip_steps or hs > tx.TRIP_HOT_SPOT_C):
-            power_on = False
-            trips += 1
-            over150_run = 0
-            first_trip = t_min if first_trip is None else first_trip
-            dark_until = t_min + sc.reclose_after_min if sc.reclose_after_min is not None else np.inf
-            reason = f"hot-spot {hs:.0f} C" if hs > tx.TRIP_HOT_SPOT_C else f"load {load_pct:.0f}% for {tx.TRIP_OVERLOAD_MIN:g} min"
-            events.append({"type": "trip", "tMin": t_min, "reason": reason, "loadPct": round(load_pct, 1)})
+            self.over150_run = 0
+        if self.power_on and (self.over150_run >= self.trip_steps or hs > tx.TRIP_HOT_SPOT_C):
+            self.power_on = False
+            self.trips += 1
+            self.over150_run = 0
+            self.first_trip = t_min if self.first_trip is None else self.first_trip
+            self.dark_until = t_min + sc.reclose_after_min if sc.reclose_after_min is not None else float("inf")
+            reason = (f"hot-spot {hs:.0f} C" if hs > tx.TRIP_HOT_SPOT_C
+                      else f"load {load_pct:.0f}% for {tx.TRIP_OVERLOAD_MIN:g} min")
+            self.events.append({"type": "trip", "tMin": t_min, "reason": reason, "loadPct": round(load_pct, 1)})
 
-        p = np.where(heater_on, street.heater_kw, 0.0)
-        new_first = heater_on & np.isnan(first_heat)
-        first_heat[new_first] = t_min
-        x = home.step(x, disc, p, t_out)
-        t_in = x[:, 0]
-        deg_min += np.clip(street.comfort_lo - t_in, 0.0, None) * dt_min
-        min_indoor = min(min_indoor, float(t_in.min()))
-        warm_seen |= t_in >= street.comfort_lo
-        if last_warm is None and warm_seen.all():
-            last_warm = t_min + dt_min
+        p = np.where(self.heater_on, s.heater_kw, 0.0)
+        self.first_heat[self.heater_on & np.isnan(self.first_heat)] = t_min
+        self.x = home.step(self.x, self.disc, p, sc.temp_c)
+        t_in = self.t_in
+        self.deg_min += np.clip(s.comfort_lo - t_in, 0.0, None) * self.dt_min
+        self.min_indoor = min(self.min_indoor, float(t_in.min()))
+        self.warm_seen |= t_in >= s.comfort_lo
+        if self.last_warm is None and self.warm_seen.all():
+            self.last_warm = t_min + self.dt_min
 
-        if (k + 1) % per_minute == 0:
-            m = (k + 1) // per_minute - 1
-            tr_load[m] = load_pct
-            tr_hs[m] = hs
-            tr_oil[m] = xf.top_oil_c
-            tr_mean[m] = t_in.mean()
-            tr_min[m] = t_in.min()
-            tr_on[m] = int(heater_on.sum())
-            tr_power[m] = power_on
+        self.k = k + 1
+        if self.k % self.per_minute == 0:
+            m = self.k // self.per_minute - 1
+            tr = self.tr
+            tr["loadPct"][m] = load_pct
+            tr["hotSpotC"][m] = hs
+            tr["topOilC"][m] = self.xf.top_oil_c
+            tr["meanIndoorC"][m] = t_in.mean()
+            tr["minIndoorC"][m] = t_in.min()
+            tr["heatersOn"][m] = int(self.heater_on.sum())
+            tr["powerOn"][m] = self.power_on
 
-    horizon = steps * dt_min
-    waits = np.where(np.isnan(first_heat), horizon, first_heat)
-    needed_heat = ~np.isnan(first_heat) | ~warm_seen
-    metrics = {
-        "peakPct": round(peak_pct, 1),
-        "overloadMin100": round(over100, 2),
-        "overloadMin150": round(over150, 2),
-        "trips": trips,
-        "firstTripMin": None if first_trip is None else round(first_trip, 2),
-        "peakHotSpotC": round(peak_hs, 1),
-        "lossOfLifeMin": round(lol, 2),
-        "minIndoorC": round(min_indoor, 2),
-        "degreeMinBelowComfort": round(float(deg_min.sum()), 1),
-        "worstHomeDegreeMin": round(float(deg_min.max()), 1),
-        "lastHomeWarmMin": None if last_warm is None else round(last_warm, 2),
-        "maxWaitMin": round(float(waits[needed_heat].max()) if needed_heat.any() else 0.0, 2),
-        "homesNeverWarm": int((~warm_seen).sum()),
-    }
-    trace = {
-        "tMin": list(range(1, n_min + 1)),
-        "loadPct": _r(tr_load),
-        "hotSpotC": _r(tr_hs),
-        "topOilC": _r(tr_oil),
-        "meanIndoorC": _r(tr_mean),
-        "minIndoorC": _r(tr_min),
-        "heatersOn": tr_on.tolist(),
-        "powerOn": tr_power.tolist(),
-    }
-    return RunResult(policy_name, trace, metrics, events)
+    def run(self, max_steps: int | None = None) -> None:
+        end = self.steps if max_steps is None else min(self.steps, self.k + max_steps)
+        while self.k < end:
+            self.step()
+
+    def metrics(self) -> dict:
+        horizon = self.steps * self.dt_min
+        waits = np.where(np.isnan(self.first_heat), horizon, self.first_heat)
+        needed_heat = ~np.isnan(self.first_heat) | ~self.warm_seen
+        return {
+            "peakPct": round(self.peak_pct, 1),
+            "overloadMin100": round(self.over100, 2),
+            "overloadMin150": round(self.over150, 2),
+            "trips": self.trips,
+            "firstTripMin": None if self.first_trip is None else round(self.first_trip, 2),
+            "peakHotSpotC": round(self.peak_hs, 1),
+            "lossOfLifeMin": round(self.lol, 2),
+            "minIndoorC": round(self.min_indoor, 2),
+            "degreeMinBelowComfort": round(float(self.deg_min.sum()), 1),
+            "worstHomeDegreeMin": round(float(self.deg_min.max()), 1),
+            "lastHomeWarmMin": None if self.last_warm is None else round(self.last_warm, 2),
+            "maxWaitMin": round(float(waits[needed_heat].max()) if needed_heat.any() else 0.0, 2),
+            "homesNeverWarm": int((~self.warm_seen).sum()),
+        }
+
+    def trace(self, upto_min: int | None = None) -> dict:
+        n = len(self.tr["loadPct"]) if upto_min is None else upto_min
+        out = {"tMin": list(range(1, n + 1))}
+        for key, arr in self.tr.items():
+            out[key] = np.round(arr[:n], 2).tolist() if arr.dtype.kind == "f" else arr[:n].tolist()
+        return out
+
+    def result(self) -> RunResult:
+        return RunResult(self.policy_name, self.trace(), self.metrics(), self.events)
+
+    # ---- live mode: a frame for MQTT, and save/restore between Lambda invocations ----
+
+    def frame(self) -> dict:
+        """Telemetry payload body for baari/dt/{dtId}/telemetry (see docs/contracts.md)."""
+        s = self.street
+        granted = getattr(self.policy, "granted", None)
+        homes = [
+            {"id": s.ids[i], "tIn": round(float(self.t_in[i]), 2), "heaterOn": bool(self.heater_on[i]),
+             "granted": bool(granted[i]) if granted is not None else None, "source": s.source(i)}
+            for i in range(s.n)
+        ]
+        return {
+            "simMin": round(self.t_min, 2),
+            "loadKva": round(tx.kw_to_kva(self.load_kw), 2),
+            "ratedKva": self.sc.rated_kva,
+            "loadPct": round(self.load_pct, 1),
+            "ambientC": self.sc.temp_c,
+            "topOilC": round(self.xf.top_oil_c, 2),
+            "hotSpotC": round(self.xf.hot_spot_c(), 2),
+            "powerOn": self.power_on,
+            "homes": homes,
+        }
+
+    _ARRAYS = ("x", "wants", "allowed", "heater_on", "deg_min", "warm_seen", "first_heat")
+    _SCALARS = ("k", "power_on", "dark_until", "over150_run", "load_kw", "load_pct", "trips", "first_trip",
+                "peak_pct", "peak_hs", "over100", "over150", "lol", "last_warm", "min_indoor")
+
+    def snapshot(self) -> dict:
+        """JSON-safe state. Events already handed out are not kept."""
+        snap = {name: _enc(getattr(self, name)) for name in self._ARRAYS + self._SCALARS}
+        snap["xf"] = [self.xf.top_oil_c, self.xf.dh1_k, self.xf.dh2_k]
+        snap["tr"] = {key: _enc(arr) for key, arr in self.tr.items()}
+        snap["policy"] = {key: _enc(val) for key, val in getattr(self.policy, "state", lambda: {})().items()}
+        return snap
+
+    @classmethod
+    def restore(cls, street: Street, sc: Scenario, policy_name: str, snap: dict) -> "Evening":
+        ev = cls(street, sc, policy_name)
+        for name in cls._ARRAYS:
+            setattr(ev, name, np.asarray(_dec(snap[name]), dtype=getattr(ev, name).dtype))
+        for name in cls._SCALARS:
+            setattr(ev, name, _dec(snap[name]))
+        ev.xf = tx.TransformerState(*snap["xf"])
+        for key, val in snap["tr"].items():
+            ev.tr[key] = np.asarray(_dec(val), dtype=ev.tr[key].dtype)
+        if hasattr(ev.policy, "load_state"):
+            ev.policy.load_state({key: _dec(val) for key, val in snap["policy"].items()})
+        ev.events = []
+        return ev
 
 
-def _r(a: np.ndarray) -> list[float]:
-    return np.round(a, 2).tolist()
+def _enc(v):
+    if isinstance(v, np.ndarray):
+        if v.dtype.kind == "f":
+            return [None if np.isnan(a) else float(a) for a in v.ravel()] if v.ndim == 1 else v.tolist()
+        return v.tolist()
+    if isinstance(v, float) and v == float("inf"):
+        return "inf"
+    if isinstance(v, (np.floating, np.integer, np.bool_)):
+        return v.item()
+    return v
+
+
+def _dec(v):
+    if v == "inf":
+        return float("inf")
+    if isinstance(v, list) and v and not isinstance(v[0], list) and any(a is None for a in v):
+        return [np.nan if a is None else a for a in v]
+    return v
+
+
+def simulate(street: Street, sc: Scenario, policy_name: str) -> RunResult:
+    """Simulate `horizon_min` minutes after restoration under one policy."""
+    ev = Evening(street, sc, policy_name)
+    ev.run()
+    return ev.result()
 
 
 def run_evening(sc: Scenario, policies: tuple[str, ...] = POLICY_NAMES) -> dict:

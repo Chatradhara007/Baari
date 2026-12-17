@@ -87,3 +87,66 @@ def test_api_round_trip_clamps():
     sc = Scenario.from_api({"tempC": -40, "adoptionPct": 250, "heaterMix": [1, 1, 0], "seed": 3})
     assert sc.temp_c == -15 and sc.adoption_pct == 100 and sc.heater_mix == (0.5, 0.5, 0.0)
     assert Scenario.from_api(sc.to_api()) == sc
+
+
+@pytest.mark.parametrize("policy", POLICY_NAMES)
+def test_snapshot_resume_matches_uninterrupted_run(policy):
+    """Live mode runs the evening in chunks across Lambda calls; the result must not change."""
+    import json
+
+    from sim.engine import Evening
+
+    sc = Scenario(seed=5, ignore_pct=20).clamped()
+    street = generate_street(sc)
+    whole = simulate(street, sc, policy)
+
+    ev = Evening(street, sc, policy)
+    events = []
+    while not ev.done:
+        ev.run(max_steps=37)
+        events += ev.events
+        snap = json.loads(json.dumps(ev.snapshot()))
+        ev = Evening.restore(generate_street(sc), sc, policy, snap)
+    assert ev.metrics() == whole.metrics
+    assert ev.trace() == whole.trace
+    assert events == whole.events
+
+
+def test_frame_matches_contract():
+    from sim.engine import Evening
+
+    sc = Scenario().clamped()
+    ev = Evening(generate_street(sc), sc, "baari")
+    ev.run(max_steps=12)
+    f = ev.frame()
+    assert {"simMin", "loadKva", "ratedKva", "loadPct", "ambientC", "topOilC", "hotSpotC", "powerOn", "homes"} <= set(f)
+    assert len(f["homes"]) == sc.homes and f["homes"][0]["source"] == "sim"
+
+
+def test_real_homes_take_seats_follow_baari_and_are_labelled():
+    from sim.engine import Evening
+    from sim.feeder import with_real_homes
+
+    sc = Scenario().clamped()
+    street = with_real_homes(generate_street(sc), [{"homeId": "tg-a", "comfortLo": 20}, {"homeId": "tg-b", "cold": True}])
+    assert street.ids[:2] == ["tg-a", "tg-b"] and street.source(0) == "real" and street.source(2) == "sim"
+    assert street.comfort_lo[0] == 20 and street.comfort_hi[0] == 22
+    ev = Evening(street, sc, "baari")
+    ev.run()
+    granted = {e["homeId"] for e in ev.events if e["type"] == "grant"}
+    assert {"tg-a", "tg-b"} <= granted
+    assert ev.frame()["homes"][0]["source"] == "real"
+
+
+def test_cold_flag_moves_a_home_up_the_queue():
+    from sim.engine import Evening
+    from sim.feeder import with_real_homes
+
+    sc = Scenario().clamped()
+    base = generate_street(sc)
+    first_grant = {}
+    for cold in (False, True):
+        ev = Evening(with_real_homes(base, [{"homeId": "tg-a", "comfortLo": 18, "cold": cold}]), sc, "baari")
+        ev.run()
+        first_grant[cold] = min(e["tMin"] for e in ev.events if e.get("homeId") == "tg-a" and e["type"] == "grant")
+    assert first_grant[True] < first_grant[False]

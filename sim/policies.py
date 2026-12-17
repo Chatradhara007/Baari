@@ -177,6 +177,8 @@ class Baari:
             idx = np.flatnonzero(waiting)
             waited = obs.t_min - self.waiting_since[idx]
             score = deficit[idx] + self.wait_weight * waited - self.heat_weight * self.delivered_kwh[idx]
+            if s.priority_c is not None:
+                score = score + s.priority_c[idx]
             for j in np.argsort(-score, kind="stable"):
                 i = idx[j]
                 kw = s.heater_kw[i]
@@ -189,6 +191,18 @@ class Baari:
                                   f"granted: {obs.t_in_c[i]:.1f} C, deficit {max(deficit[i], 0):.1f} C, waited {waited[j]:.0f} min"))
 
         return Decision(self.granted.copy(), events)
+
+    _STATE = ("granted", "granted_at", "waiting_since", "delivered_kwh", "served")
+
+    def state(self) -> dict:
+        out = {name: getattr(self, name) for name in self._STATE}
+        out["last_t"] = self.last_t
+        return out
+
+    def load_state(self, st: dict) -> None:
+        for name in self._STATE:
+            setattr(self, name, np.asarray(st[name], dtype=getattr(self, name).dtype))
+        self.last_t = float(st["last_t"])
 
     def _release(self, mask: np.ndarray, t_min: float) -> None:
         self.granted &= ~mask

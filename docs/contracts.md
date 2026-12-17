@@ -67,7 +67,7 @@ Device Shadow `dt-{dtId}`:
 |---|---|---|
 | `DT#DT-07` | `META` | ratedKva, lat, lon, feeder, weak (bool) |
 | `DT#DT-07` | `HOME#h042` | source (`sim` or `telegram`), heaterKw, comfortLo, comfortHi, chatId (Telegram only), credits, joinedAt |
-| `DT#DT-07` | `EVT#2026-12-18T19:03:12.400Z` | type, homeId, reason, loadKva, hotSpotC, runId, world, ttl |
+| `DT#DT-07` | `EVT#2026-12-18T19:03:12.400Z#a1b2c3` (random suffix: several events can share a ms) | type, homeId, reason, loadKva, hotSpotC, runId, world, ttl |
 | `RUN#r-8f2c` | `SUMMARY` | kind (`live` or `mc`), scenario, startedAt, per-policy metrics (see below) |
 | `RUN#r-8f2c` | `POLICY#baari` | metrics object for one policy |
 | `MC#{studyId}` | `SUMMARY` | seeds, s3Prefix, aggregate table, finishedAt |
