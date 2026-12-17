@@ -17,6 +17,8 @@ import { pole, poleTilt } from "./kit/pole";
 import { transformer } from "./kit/transformer";
 import { wire } from "./kit/wire";
 import { useStreetRefs } from "./refs";
+import { DomLabels, type DomLabel } from "./DomLabels";
+import { useUi } from "../ui/uiStore";
 import { STREET_SEED, createRng } from "./rng";
 
 /**
@@ -64,6 +66,8 @@ function eaveOf(h: Placed) {
 
 interface Network {
   root: Group;
+  /** P1-P4 and TX labels, shown in the aerial plan view. */
+  labels: DomLabel[];
   tx: Group;
   spark: Object3D;
   powerMat: MeshStandardMaterial;
@@ -199,7 +203,12 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
   lampGlass.name = "lamp-glass";
 
   root.add(poleMesh, powerMesh, darkMesh, tx, lampGlass);
+  const labels: DomLabel[] = [
+    ...POLES.map((P) => ({ id: P.id, text: P.id, at: new Vector3(P.x, 11.6, P.z), className: "label-pole" })),
+    { id: "TX", text: "TX", at: new Vector3(TX_POS.x, 12, TX_POS.z), className: "label-tx" },
+  ];
   return {
+    labels,
     root,
     tx,
     spark,
@@ -241,5 +250,11 @@ export function Infra({ mats, seed = STREET_SEED }: { mats: KitMaterials; seed?:
       net.dispose();
     };
   }, [net]);
-  return <primitive object={net.root} />;
+  const view = useUi((s) => s.view);
+  return (
+    <>
+      <primitive object={net.root} />
+      <DomLabels items={net.labels} visible={view === "aerial"} />
+    </>
+  );
 }

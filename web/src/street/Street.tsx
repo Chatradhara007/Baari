@@ -1,8 +1,11 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
-import { ACESFilmicToneMapping, DirectionalLight, FogExp2, SRGBColorSpace, Vector3 } from "three";
+import { ACESFilmicToneMapping, DirectionalLight, FogExp2, SRGBColorSpace } from "three";
 import { useWorldFrame } from "../data/store";
+import { CameraRig, FOG_DENSITY, POSES } from "./CameraRig";
+import { Capture } from "./Capture";
 import { Houses } from "./Houses";
+import { Picker } from "./Picker";
 import { Infra } from "./Infra";
 import { Live } from "./Live";
 import { Snow } from "./Snow";
@@ -17,34 +20,10 @@ export const LANE_LENGTH = 60;
 export const LANE_WIDTH = 6;
 
 export const FOG_COLOR = "#0E1820";
-export const FOG_DENSITY = 0.018;
+export { FOG_DENSITY };
 
-/** Hero view: elevated three-quarter view down the lane. */
-export const HERO_CAMERA = {
-  position: new Vector3(-6, 14, -16),
-  target: new Vector3(24, 3, 2),
-  fov: 45,
-} as const;
-
-/** Debug: `?cam=px,py,pz,tx,ty,tz` overrides the hero camera. */
-function cameraFromUrl(): { position: Vector3; target: Vector3 } {
-  const v = new URLSearchParams(location.search).get("cam")?.split(",").map(Number);
-  if (v?.length === 6 && v.every(Number.isFinite)) {
-    return { position: new Vector3(v[0], v[1], v[2]), target: new Vector3(v[3], v[4], v[5]) };
-  }
-  return HERO_CAMERA;
-}
-
-function HeroCamera() {
-  const camera = useThree((s) => s.camera);
-  useEffect(() => {
-    const { position, target } = cameraFromUrl();
-    camera.position.copy(position);
-    camera.lookAt(target);
-    camera.updateProjectionMatrix();
-  }, [camera]);
-  return null;
-}
+/** Hero view: elevated three-quarter view down the lane (see CameraRig for all presets). */
+export const HERO_CAMERA = { position: POSES.hero.position, target: POSES.hero.target, fov: 45 } as const;
 
 function Ground() {
   return (
@@ -182,7 +161,7 @@ export function Street({ world = "baari" }: { world?: World }) {
         gl.setClearColor(FOG_COLOR);
       }}
     >
-      <HeroCamera />
+      <CameraRig />
       <hemisphereLight args={["#1B2A3A", "#0D1218", 0.5]} />
       {/* Debug only: `?bright` adds fill light to inspect models. */}
       {new URLSearchParams(location.search).has("bright") && <ambientLight intensity={2.5} />}
@@ -192,6 +171,8 @@ export function Street({ world = "baari" }: { world?: World }) {
       <Built world={world} />
       <Snow />
       <Post />
+      <Picker />
+      <Capture world={world} />
       <BudgetProbe />
       <ReadyFlag />
     </Canvas>
