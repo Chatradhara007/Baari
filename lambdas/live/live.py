@@ -1,0 +1,197 @@
+"""Live evening: a compressed, simulated restoration that the dashboard watches over MQTT.
+
+Step Functions (statemachines/restore_dt.asl.json) is the clock:
+    start (HTTP)  -> StartExecution
+    init          -> fresh Evening per world, snapshot into the execution state
+    tick (loop)   -> restore, advance `stepsPerTick` steps, publish telemetry + events, snapshot
+    finish        -> write per-world metrics to DynamoDB, publish status "done"
+
+Every payload is simulated and says so (`source: "sim"`).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Callable
+
+from sim.engine import Evening
+from sim.feeder import Scenario, generate_street
+from sim.policies import POLICY_NAMES
+
+log = logging.getLogger()
+log.setLevel(logging.INFO)
+
+DT_ID = os.environ.get("DT_ID", "DT-07")
+HEADERS = {"content-type": "application/json", "cache-control": "no-store"}
+DEFAULT_WORLDS = ["uncontrolled", "baari"]
+SCENARIOS = {
+    # Named live scenarios. Temperatures are inputs, labelled; replace with Open-Meteo values
+    # from data/ once fetched.
+    "default": {"tempC": -3, "cutHours": 3},
+}
+
+Publish = Callable[[str, dict], None]
+
+_clients: dict = {}
+
+
+def _client(name: str):
+    import boto3
+
+    if name not in _clients:
+        if name == "iot-data":
+            endpoint = boto3.client("iot").describe_endpoint(endpointType="iot:Data-ATS")["endpointAddress"]
+            _clients[name] = boto3.client("iot-data", endpoint_url=f"https://{endpoint}")
+        else:
+            _clients[name] = boto3.client(name)
+    return _clients[name]
+
+
+def _publish(topic: str, payload: dict) -> None:
+    _client("iot-data").publish(topic=topic, qos=0, payload=json.dumps(payload, separators=(",", ":")))
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+# ---------- HTTP: POST /live/start, GET /runs/{runId} ----------
+
+def start(event: dict, context: object = None) -> dict:
+    try:
+        body = json.loads(event.get("body") or "{}")
+        req = build_request(body)
+    except (ValueError, TypeError) as exc:
+        return {"statusCode": 400, "headers": HEADERS, "body": json.dumps({"error": str(exc)})}
+
+    _client("dynamodb").put_item(TableName=os.environ["TABLE_NAME"], Item={
+        "PK": {"S": f"RUN#{req['runId']}"}, "SK": {"S": "SUMMARY"}, "runId": {"S": req["runId"]},
+        "kind": {"S": "live"}, "state": {"S": "restoring"}, "startedAt": {"S": _now()},
+        "scenario": {"S": json.dumps(req["scenario"])}, "worlds": {"SS": req["worlds"]},
+    })
+    _client("stepfunctions").start_execution(
+        stateMachineArn=os.environ["RESTORE_SM_ARN"], name=req["runId"], input=json.dumps(req))
+    log.info(json.dumps({"msg": "live start", **req}))
+    return {"statusCode": 202, "headers": HEADERS, "body": json.dumps({"runId": req["runId"]})}
+
+
+def build_request(body: dict) -> dict:
+    if not isinstance(body, dict):
+        raise ValueError("body must be a JSON object")
+    name = body.get("scenario", "default")
+    scen = dict(SCENARIOS.get(name, SCENARIOS["default"]))
+    scen.update(body.get("overrides", {}))
+    sc = Scenario.from_api(scen)
+    worlds = body.get("worlds", DEFAULT_WORLDS)
+    if not worlds or any(w not in POLICY_NAMES for w in worlds):
+        raise ValueError(f"worlds must be a subset of {list(POLICY_NAMES)}")
+    time_scale = float(min(max(float(body.get("timeScale", 40)), 1.0), 120.0))
+    tick_s = 1  # whole seconds: the Wait state needs an integer
+    steps = max(1, round(time_scale * tick_s / sc.dt_s))
+    return {
+        "runId": f"r-{uuid.uuid4().hex[:8]}",
+        "dtId": DT_ID,
+        "scenarioName": name,
+        "scenario": sc.to_api(),
+        "worlds": list(worlds),
+        "timeScale": time_scale,
+        "tickSeconds": tick_s,
+        "stepsPerTick": steps,
+    }
+
+
+def get_run(event: dict, context: object = None) -> dict:
+    run_id = (event.get("pathParameters") or {}).get("runId", "")
+    res = _client("dynamodb").query(
+        TableName=os.environ["TABLE_NAME"],
+        KeyConditionExpression="PK = :pk",
+        ExpressionAttributeValues={":pk": {"S": f"RUN#{run_id}"}},
+    )
+    items = res.get("Items", [])
+    if not items:
+        return {"statusCode": 404, "headers": HEADERS, "body": json.dumps({"error": "run not found"})}
+    out: dict = {"runId": run_id, "source": "sim", "policies": {}}
+    for it in items:
+        sk = it["SK"]["S"]
+        if sk == "SUMMARY":
+            out.update({k: _ddb_plain(v) for k, v in it.items() if k not in ("PK", "SK")})
+            out["scenario"] = json.loads(out.get("scenario", "{}"))
+        elif sk.startswith("POLICY#"):
+            out["policies"][sk.split("#", 1)[1]] = json.loads(it["metrics"]["S"])
+    return {"statusCode": 200, "headers": HEADERS, "body": json.dumps(out, default=str)}
+
+
+def _ddb_plain(v: dict):
+    (kind, val), = v.items()
+    return list(val) if kind == "SS" else val
+
+
+# ---------- Step Functions tasks ----------
+
+def init(req: dict, context: object = None) -> dict:
+    sc = Scenario.from_api(req["scenario"])
+    street = generate_street(sc)
+    state = {w: Evening(street, sc, w).snapshot() for w in req["worlds"]}
+    return {**req, "state": state, "done": False, "simMin": 0.0}
+
+
+def tick(req: dict, context: object = None, publish: Publish | None = None) -> dict:
+    publish = publish or _publish
+    sc = Scenario.from_api(req["scenario"])
+    street = generate_street(sc)
+    run_id, dt_id = req["runId"], req["dtId"]
+    new_state, done, sim_min = {}, True, 0.0
+    ts = _now()
+    for world, snap in req["state"].items():
+        ev = Evening.restore(street, sc, world, snap)
+        first = ev.k == 0
+        ev.run(max_steps=req["stepsPerTick"])
+        if first:
+            ev.events = [{"type": "power_cut", "tMin": 0.0, "reason": f"{sc.cut_hours:g} h cut ends"}] + ev.events
+        frame = ev.frame()
+        publish(f"baari/dt/{dt_id}/telemetry",
+                {"ts": ts, "seq": ev.k, "runId": run_id, "source": "sim", "world": world, **frame})
+        for e in ev.events:
+            publish(f"baari/dt/{dt_id}/event", {
+                "ts": ts, "runId": run_id, "source": "sim", "world": world, "simMin": e.pop("tMin"),
+                "loadKva": frame["loadKva"], "hotSpotC": frame["hotSpotC"], **e})
+        new_state[world] = ev.snapshot()
+        done = done and ev.done
+        sim_min = ev.t_min
+    total = Scenario.from_api(req["scenario"]).horizon_min
+    publish(f"baari/run/{run_id}/status", {"runId": run_id, "state": "done" if done else "restoring",
+                                           "simMin": round(sim_min, 2), "totalMin": total,
+                                           "timeScale": req["timeScale"]})
+    return {**req, "state": new_state, "done": done, "simMin": sim_min}
+
+
+def finish(req: dict, context: object = None, publish: Publish | None = None) -> dict:
+    publish = publish or _publish
+    sc = Scenario.from_api(req["scenario"])
+    street = generate_street(sc)
+    table = os.environ["TABLE_NAME"]
+    ddb = _client("dynamodb")
+    summary = {}
+    for world, snap in req["state"].items():
+        m = Evening.restore(street, sc, world, snap).metrics()
+        summary[world] = m
+        ddb.put_item(TableName=table, Item={
+            "PK": {"S": f"RUN#{req['runId']}"}, "SK": {"S": f"POLICY#{world}"},
+            "runId": {"S": req["runId"]}, "metrics": {"S": json.dumps(m)},
+        })
+    ddb.update_item(
+        TableName=table, Key={"PK": {"S": f"RUN#{req['runId']}"}, "SK": {"S": "SUMMARY"}},
+        UpdateExpression="SET #s = :s, finishedAt = :f",
+        ExpressionAttributeNames={"#s": "state"},
+        ExpressionAttributeValues={":s": {"S": "done"}, ":f": {"S": _now()}},
+    )
+    publish(f"baari/run/{req['runId']}/status", {"runId": req["runId"], "state": "done",
+                                                 "simMin": sc.horizon_min, "totalMin": sc.horizon_min,
+                                                 "timeScale": req["timeScale"]})
+    log.info(json.dumps({"msg": "live done", "runId": req["runId"], "metrics": summary}))
+    return {"runId": req["runId"], "metrics": summary}
