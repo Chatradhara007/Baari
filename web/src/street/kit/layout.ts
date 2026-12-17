@@ -65,6 +65,9 @@ function row(rand: Rand, name: "south" | "north", first: number): Placed[] {
       plasterTint: pickNot(rand, PLASTER_TINTS, prev?.plasterTint as never),
       roofColor: pickNot(rand, ROOF_COLORS, prev?.roofColor as never),
       balcony: null,
+      shop: false,
+      overhang: rand() < 0.55 ? range(rand, 0.3, 0.6) : 0,
+      roofFacing: "side",
     };
     const sign = name === "south" ? -1 : 1;
     out.push({
@@ -96,9 +99,24 @@ function assignBalconies(rand: Rand, houses: Placed[]) {
   rail.forEach((i) => (houses[i].spec.balcony = "rail"));
 }
 
+/**
+ * Evening-market lane (reference photos of old Srinagar): half the ground floors are shops
+ * (plan said 4; the references show most lanes lined with shutters), and 4 houses turn a
+ * timber gable to the lane. Spread over both rows.
+ */
+function assignShopsAndGables(rand: Rand, houses: Placed[]) {
+  for (const r of ["south", "north"] as const) {
+    const idx = shuffle(rand, houses.flatMap((h, i) => (h.row === r ? [i] : [])));
+    idx.slice(0, 3).forEach((i) => (houses[i].spec.shop = true));
+    // Not B1: it stands right in front of the hero camera and must stay low.
+    shuffle(rand, idx.filter((i) => i !== 0)).slice(0, 2).forEach((i) => (houses[i].spec.roofFacing = "gable"));
+  }
+}
+
 export function streetLayout(seed: number): Placed[] {
   const rand = createRng(seed);
   const houses = [...row(rand, "south", 0), ...row(rand, "north", 6)];
   assignBalconies(rand, houses);
+  assignShopsAndGables(rand, houses);
   return houses;
 }

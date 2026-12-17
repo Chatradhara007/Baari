@@ -74,9 +74,9 @@ export function box(size: Vec3, pos: Vec3, color: ColorLike, rot?: Vec3): Buffer
   return tint(g, color);
 }
 
-/** Vertical cylinder unless `rot` is given. */
-export function cyl(r: number, h: number, pos: Vec3, color: ColorLike, rot?: Vec3, seg = 8): BufferGeometry {
-  const g = new CylinderGeometry(r, r, h, seg, 1);
+/** Vertical cylinder unless `rot` is given. `rTop` tapers it (e.g. a pole). */
+export function cyl(r: number, h: number, pos: Vec3, color: ColorLike, rot?: Vec3, seg = 8, rTop = r): BufferGeometry {
+  const g = new CylinderGeometry(rTop, r, h, seg, 1);
   if (rot) g.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(rot[0], rot[1], rot[2])));
   g.translate(pos[0], pos[1], pos[2]);
   return tint(g, color);

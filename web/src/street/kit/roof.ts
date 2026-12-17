@@ -1,4 +1,4 @@
-import { add, box, cyl, emptyParts, gable, type ColorLike, type Parts, type Slot } from "./geo";
+import { add, addParts, box, cyl, emptyParts, gable, xform, type ColorLike, type Parts, type Slot } from "./geo";
 import { PAINT, WOOD } from "./materials";
 import { range, type Rand } from "../rng";
 
@@ -14,6 +14,10 @@ export interface RoofOpts {
   gableSlot: Slot;
   gableColor: ColorLike;
   rand: Rand;
+  /** Overhang where the planes end (front/back for a side roof). Default 0.4. */
+  eave?: number;
+  /** Overhang past the gables. Default 0.15 (houses are pressed together). */
+  side?: number;
 }
 
 /**
@@ -21,11 +25,10 @@ export interface RoofOpts {
  * Two planes at 35 deg, ridge along x, 0.4 m overhang front and back, 0.15 m at the sides
  * (houses are pressed together). Snow caps on both planes and a rounded snow ridge.
  */
-export function roof({ w, d, y, color, gableSlot, gableColor, rand }: RoofOpts): Parts {
+export function roof({ w, d, y, color, gableSlot, gableColor, rand, eave = 0.4, side = 0.15 }: RoofOpts): Parts {
   const p = emptyParts();
   const a = ROOF_PITCH;
-  const oh = 0.4;
-  const side = 0.15;
+  const oh = eave;
   const run = d / 2 + oh;
   const slope = run / Math.cos(a);
   const rise = (d / 2) * Math.tan(a);
@@ -74,3 +77,15 @@ export function roof({ w, d, y, color, gableSlot, gableColor, rand }: RoofOpts):
 
 /** Height of the ridge above the eave for depth d. */
 export const roofRise = (d: number) => (d / 2) * Math.tan(ROOF_PITCH);
+
+/**
+ * Gable-front roof (ridge across the lane, the gable faces the street), common in old
+ * Srinagar lanes. Same frame as roof(): facade at z = 0, body to z = -d, width w along x.
+ * The front gable is timber with a lattice attic opening; the eave projects 0.6 m over the lane.
+ */
+export function gableFrontRoof(o: Omit<RoofOpts, "eave" | "side">): Parts {
+  const turned = roof({ ...o, w: o.d, d: o.w, eave: 0.12, side: 0.6 });
+  const p = emptyParts();
+  // Rotate +90 deg about y: local x (ridge) -> z, then shift so the body spans z in [-d, 0].
+  return addParts(p, turned, xform([o.w / 2, 0, -o.d / 2], [0, Math.PI / 2, 0]));
+}

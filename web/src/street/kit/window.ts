@@ -1,6 +1,7 @@
 import { add, box, emptyParts, xform, type Parts } from "./geo";
 import { WOOD, PAINT } from "./materials";
 import { range, type Rand } from "../rng";
+import { lattice } from "./balcony";
 
 export interface WindowOpts {
   w: number;
@@ -9,6 +10,8 @@ export interface WindowOpts {
   floor: number;
   rand: Rand;
   shutters?: boolean;
+  /** Pinjrakari lattice screen over the upper part of the window, instead of shutters. */
+  lattice?: boolean;
 }
 
 /**
@@ -16,7 +19,7 @@ export interface WindowOpts {
  * The frame sits 0.12 m proud of the glass so the pane reads as recessed.
  * Two wooden shutters hang slightly ajar. The glass is a Pane (instanced and live later).
  */
-export function window({ w, h, side, floor, rand, shutters = true }: WindowOpts): Parts {
+export function window({ w, h, side, floor, rand, shutters = true, lattice: screen = false }: WindowOpts): Parts {
   const p = emptyParts();
   const t = 0.08;
   const d = 0.14;
@@ -36,7 +39,11 @@ export function window({ w, h, side, floor, rand, shutters = true }: WindowOpts)
   // A little snow on the sill.
   add(p, "paint", box([w + 0.2, range(rand, 0.03, 0.07), 0.16], [0, -h / 2 - t + 0.02, 0.1], PAINT.snow));
 
-  if (shutters) {
+  if (screen) {
+    const lh = h * 0.45;
+    lattice(p, w, lh, -w / 2, h / 2 - lh, 0.07, 0.11, WOOD.deodar);
+    add(p, "wood", box([w, 0.05, 0.06], [0, h / 2 - lh, 0.07], wood));
+  } else if (shutters) {
     const lw = w / 2 + 0.02;
     for (const s of [-1, 1] as const) {
       const ang = range(rand, 0.15, 0.6); // ajar, opening outward

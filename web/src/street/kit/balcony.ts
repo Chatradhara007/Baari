@@ -13,7 +13,7 @@ export interface BalconyOpts {
 }
 
 /** Diagonal lattice (pinjrakari-like) of thin bars inside a W x H rect at z, x0..x0+W, y0..y0+H. */
-function lattice(p: Parts, W: number, H: number, x0: number, y0: number, z: number, step: number, color: string) {
+export function lattice(p: Parts, W: number, H: number, x0: number, y0: number, z: number, step: number, color: string) {
   const bar = 0.022;
   for (const dir of [1, -1] as const) {
     // dir 1: y = x + c, dir -1: y = -x + c, in rect-local coords.

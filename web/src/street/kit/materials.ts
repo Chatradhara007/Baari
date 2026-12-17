@@ -13,11 +13,21 @@ export const PLASTER_TINTS = ["#D8CBB0", "#A9B79A", "#C9A9A0", "#A7A9A6"] as con
 export const ROOF_COLORS = ["#4F6B4F", "#7A3B2E", "#3D5A7A", "#8A8F93"] as const;
 export const BRICK_TINTS = ["#FFFFFF", "#E8DDD6", "#F2E2D2"] as const;
 export const WOOD = { walnut: "#6B4A30", deodar: "#8A6A48", painted: "#4D5B4A" } as const;
+/** Faded shutter paints seen in Srinagar lanes (green, blue, grey, rust). */
+export const SHUTTER_COLORS = ["#5E7F6A", "#4F6E8C", "#8C9095", "#8A5A3E", "#B9B2A0"] as const;
+export const AWNING_COLORS = ["#2F6FA8", "#5C7F5C", "#8A8F93", "#7A3B2E"] as const;
+
 export const PAINT = {
   concrete: "#8E8D88",
   darkMetal: "#2E3236",
   snow: "#EEF3F8",
   rail: "#3A3F44",
+  pole: "#9A9890",
+  porcelain: "#D8D2C4",
+  htPorcelain: "#7A4A35",
+  tank: "#62756A",
+  danger: "#C8302A",
+  lampHead: "#2A2E33",
 } as const;
 
 function canvas(draw: (ctx: CanvasRenderingContext2D, rand: Rand) => void, seed: number): CanvasTexture {
