@@ -6,6 +6,14 @@ import { create } from "zustand";
 import { frameAt, listMocks, loadMock, type Recording, type TelemetryFrame, type World } from "./telemetry";
 
 export const SPEEDS = [1, 10, 60] as const;
+
+/**
+ * The recording starts at restoration (t = 0). Before it the timeline shows two short,
+ * compressed stages that carry no telemetry: a normal evening, then the cut.
+ */
+export const PRE_ROLL_MIN = 2;
+export type Stage = "normal" | "cut" | "restore";
+export const stageAt = (t: number): Stage => (t < -1 ? "normal" : t < 0 ? "cut" : "restore");
 export type Speed = (typeof SPEEDS)[number];
 
 type Status = "idle" | "loading" | "ready" | "error";
@@ -15,6 +23,7 @@ export interface TelemetryState {
   error: string | null;
   recording: Recording | null;
   t: number;
+  stage: Stage;
   playing: boolean;
   speed: Speed;
   /** Current frame per world at time t. */
@@ -32,7 +41,9 @@ export interface TelemetryState {
 
 function framesAt(rec: Recording | null, t: number): TelemetryState["frames"] {
   if (!rec) return {};
-  return Object.fromEntries(rec.worlds.map((w) => [w, frameAt(rec.frames[w], t)]));
+  if (t < 0) return Object.fromEntries(rec.worlds.map((w) => [w, null]));
+  // From the restore (t = 0) up to the first frame (t = 1 min) the street shows the first frame.
+  return Object.fromEntries(rec.worlds.map((w) => [w, frameAt(rec.frames[w], t) ?? rec.frames[w]?.[0] ?? null]));
 }
 
 /** Only replaces frames whose identity changed, so subscribers to one world don't re-render. */
@@ -45,7 +56,8 @@ export const useTelemetry = create<TelemetryState>()((set, get) => ({
   status: "idle",
   error: null,
   recording: null,
-  t: 0,
+  t: -PRE_ROLL_MIN,
+  stage: "normal",
   playing: false,
   speed: 60,
   frames: {},
@@ -56,7 +68,7 @@ export const useTelemetry = create<TelemetryState>()((set, get) => ({
       const recName = name ?? (await listMocks())[0];
       if (!recName) throw new Error("no recordings in public/mock");
       const recording = await loadMock(recName);
-      set({ status: "ready", recording, t: 0, frames: framesAt(recording, 0) });
+      set({ status: "ready", recording, t: -PRE_ROLL_MIN, stage: "normal", frames: framesAt(recording, -PRE_ROLL_MIN) });
     } catch (e) {
       set({ status: "error", error: e instanceof Error ? e.message : String(e) });
     }
@@ -66,16 +78,17 @@ export const useTelemetry = create<TelemetryState>()((set, get) => ({
     const { recording, t } = get();
     if (!recording) return;
     // Pressing play at the end starts again from the beginning.
-    set({ playing: true, ...(t >= recording.durationMin ? { t: 0, frames: framesAt(recording, 0) } : {}) });
+    if (t >= recording.durationMin) get().scrub(-PRE_ROLL_MIN);
+    set({ playing: true });
   },
   pause: () => set({ playing: false }),
   toggle: () => (get().playing ? get().pause() : get().play()),
 
   scrub: (t) => {
     const { recording, frames } = get();
-    const clamped = Math.min(Math.max(t, 0), recording?.durationMin ?? 0);
+    const clamped = Math.min(Math.max(t, -PRE_ROLL_MIN), recording?.durationMin ?? 0);
     const next = framesAt(recording, clamped);
-    set({ t: clamped, ...(sameFrames(frames, next) ? {} : { frames: next }) });
+    set({ t: clamped, stage: stageAt(clamped), ...(sameFrames(frames, next) ? {} : { frames: next }) });
   },
 
   setSpeed: (speed) => set({ speed }),

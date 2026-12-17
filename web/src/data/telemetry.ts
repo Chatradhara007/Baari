@@ -147,3 +147,14 @@ export function frameAt(frames: readonly TelemetryFrame[] | undefined, t: number
 
 export const homesOn = (f: TelemetryFrame | null): number =>
   f ? f.homes.reduce((n, h) => n + (h.heaterOn ? 1 : 0), 0) : 0;
+
+/** Lowest comfort-band edge a home can choose (contract: comfortLo is 16-20 C). */
+export const LOWEST_COMFORT_C = 16;
+
+/**
+ * Waiting for a turn: the world grants turns (granted is not null), this home has no grant,
+ * its heater is off, power is on, and it is below every possible comfort band, so it
+ * certainly wants heat. Uses contract fields only (the frame has no explicit queue field).
+ */
+export const isQueued = (f: TelemetryFrame, h: HomeState): boolean =>
+  f.powerOn && h.granted === false && !h.heaterOn && h.tIn < LOWEST_COMFORT_C;

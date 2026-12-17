@@ -1,5 +1,11 @@
 import { useEffect } from "react";
-import { SPEEDS, useTelemetry } from "./store";
+import { PRE_ROLL_MIN, SPEEDS, useTelemetry, type Stage } from "./store";
+
+const STAGE_LABEL: Record<Stage, string> = {
+  normal: "normal evening (no telemetry)",
+  cut: `power cut (compressed)`,
+  restore: "restore",
+};
 import { homesOn } from "./telemetry";
 
 const box: React.CSSProperties = {
@@ -17,7 +23,7 @@ const box: React.CSSProperties = {
 
 /** Tiny debug overlay. Keys: space play/pause, 1/2/3 speed, arrows scrub 1 min. */
 export function DebugHud() {
-  const { status, error, recording, t, playing, speed, frames, toggle, scrub, setSpeed } = useTelemetry();
+  const { status, error, recording, t, stage, playing, speed, frames, toggle, scrub, setSpeed } = useTelemetry();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -41,7 +47,7 @@ export function DebugHud() {
     <div style={box} data-testid="hud" data-status={status}>
       <div>
         {recording.source === "sim" ? "SIMULATED" : "REAL"} · {recording.runId} · t {t.toFixed(1)} /{" "}
-        {recording.durationMin} min
+        {recording.durationMin} min · {STAGE_LABEL[stage]}
       </div>
       {recording.worlds.map((w) => {
         const f = frames[w] ?? null;
@@ -62,7 +68,7 @@ export function DebugHud() {
         ))}
         <input
           type="range"
-          min={0}
+          min={-PRE_ROLL_MIN}
           max={recording.durationMin}
           step={0.1}
           value={t}
