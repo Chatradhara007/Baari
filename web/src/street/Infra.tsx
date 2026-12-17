@@ -2,14 +2,11 @@
  * Poles P1-P4, the H-frame transformer at x = 22 south, and every wire: the 3-conductor main
  * (TX -> P1, TX -> P2, P2 -> P3 and P2 -> P4 across the lane), 1-2 service drops per home,
  * the incoming HT line, and ~12 TV/internet cables. Main and service wires take their colour
- * from the transformer load of the current telemetry frame (store only).
+ * from the transformer load of the current telemetry frame (see Live.tsx).
  */
-import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
-import { Color, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, Vector3, type BufferGeometry } from "three";
+import { BoxGeometry, Color, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3, type BufferGeometry, type Material } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { useWorldFrame } from "../data/store";
-import type { World } from "../data/telemetry";
 import { addParts, box, cyl, emptyParts, mergeParts, xform } from "./kit/geo";
 import { streetLayout, type Placed } from "./kit/layout";
 import type { KitMaterials } from "./kit/materials";
@@ -32,8 +29,9 @@ export const TX_POS = { x: 22, z: -2.2 } as const;
 
 /** Load bands for the wire colour (cold blue < 70 %, amber 70-100 %, red > 100 %). */
 export const LOAD_COLORS = { cold: "#5B9BFF", amber: "#FFB020", red: "#FF3B30" } as const;
-export const loadColor = (pct: number | null) =>
-  pct === null || pct < 70 ? LOAD_COLORS.cold : pct <= 100 ? LOAD_COLORS.amber : LOAD_COLORS.red;
+export const loadColor = (pct: number) => (pct < 70 ? LOAD_COLORS.cold : pct <= 100 ? LOAD_COLORS.amber : LOAD_COLORS.red);
+/** Wires with no telemetry (normal evening before the recording) or no power. */
+export const WIRE_IDLE = "#3A4048";
 
 const toWorld = (m: Matrix4, v: Vector3) => v.clone().applyMatrix4(m);
 
@@ -52,7 +50,10 @@ function eaveOf(h: Placed) {
 interface Network {
   root: Group;
   tx: Group;
+  spark: Object3D;
   powerMat: MeshStandardMaterial;
+  lampGlass: Mesh<never, Material>;
+  lamps: Vector3[];
   /** Per home: index ranges of its service drops in the power-wire geometry. */
   drops: Record<string, { start: number; count: number }[]>;
   dispose: () => void;
@@ -145,7 +146,7 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
   const clutter = clutterWires(rand, layout, poleLt);
   dark.push(...clutter);
 
-  const powerMat = new MeshStandardMaterial({ color: LOAD_COLORS.cold, emissive: LOAD_COLORS.cold, emissiveIntensity: 0.6, roughness: 0.5 });
+  const powerMat = new MeshStandardMaterial({ color: WIRE_IDLE, emissive: WIRE_IDLE, emissiveIntensity: 0.6, roughness: 0.5 });
   const darkMat = new MeshStandardMaterial({ color: "#16191C", roughness: 0.6 });
   const powerMesh = new Mesh(mergeGeometries(power), powerMat);
   powerMesh.name = "wires-power";
@@ -160,17 +161,28 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
   poleMesh.name = "poles";
   poleMesh.castShadow = poleMesh.receiveShadow = true;
 
-  root.add(poleMesh, powerMesh, darkMesh, tx);
-  root.userData.lamps = lamps;
+  // Sodium lamp glass: one small mesh for both lamps, switched by the live controller.
+  const lampGlassMat = new MeshBasicMaterial({ color: new Color("#FFB25A").multiplyScalar(4) });
+  const lampGlass = new Mesh(
+    mergeGeometries(lamps.map((v) => new BoxGeometry(0.2, 0.03, 0.4).translate(v.x, v.y, v.z))),
+    lampGlassMat,
+  ) as unknown as Mesh<never, Material>;
+  lampGlass.name = "lamp-glass";
+
+  root.add(poleMesh, powerMesh, darkMesh, tx, lampGlass);
   return {
     root,
     tx,
+    spark,
     powerMat,
+    lampGlass,
+    lamps,
     drops,
     dispose: () => {
       root.traverse((o) => (o as Mesh).geometry?.dispose());
       powerMat.dispose();
       darkMat.dispose();
+      lampGlassMat.dispose();
     },
   };
 }
@@ -216,24 +228,15 @@ function clutterWires(rand: Rand, layout: Placed[], poleLt: Vector3[][]): Buffer
   return out;
 }
 
-/** Mounts the network and colours the power wires from the current frame's loadPct. */
-export function Infra({ mats, seed = STREET_SEED, world = "baari" }: { mats: KitMaterials; seed?: number; world?: World }) {
+/** Mounts the network and publishes its live handles (wires, lamps, TX, spark point). */
+export function Infra({ mats, seed = STREET_SEED }: { mats: KitMaterials; seed?: number }) {
   const net = useMemo(() => buildNetwork(seed, mats), [seed, mats]);
   useEffect(() => {
-    useStreetRefs.getState().setTx(net.tx);
+    useStreetRefs.getState().set({ tx: net.tx, spark: net.spark, powerWires: net.powerMat, lampGlass: net.lampGlass, lamps: net.lamps });
     return () => {
-      useStreetRefs.getState().setTx(null);
+      useStreetRefs.getState().set({ tx: null, spark: null, powerWires: null, lampGlass: null, lamps: [] });
       net.dispose();
     };
   }, [net]);
-
-  const frame = useWorldFrame(world);
-  const target = useMemo(() => new Color(loadColor(frame ? frame.loadPct : null)), [frame]);
-  useFrame((_, dt) => {
-    // Tween ~500 ms so changes feel physical (plan: 400-600 ms).
-    const k = 1 - Math.exp(-dt / 0.15);
-    net.powerMat.color.lerp(target, k);
-    net.powerMat.emissive.lerp(target, k);
-  });
   return <primitive object={net.root} />;
 }
