@@ -51,8 +51,9 @@ export function roof({ w, d, y, color, gableSlot, gableColor, rand, eave = 0.4, 
     const cy = ridgeY - (run / 2) * Math.tan(a) + tinT;
     add(p, "tin", box([lx, tinT, slope], [0, cy, cz], color, [s * a, 0, 0]));
     // Snow cap: thinner near the eave, never quite to the edge.
-    const st = range(rand, 0.06, 0.15);
-    const cover = range(rand, 0.8, 0.95);
+    // Snow slides off tin: patchy cover near the ridge, rusty corrugations show at the eaves.
+    const st = range(rand, 0.04, 0.1);
+    const cover = range(rand, 0.35, 0.7);
     const off = tinT / 2 + st / 2;
     const shift = (slope * (1 - cover)) / 2; // toward the ridge
     add(

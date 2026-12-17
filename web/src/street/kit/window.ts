@@ -12,6 +12,8 @@ export interface WindowOpts {
   shutters?: boolean;
   /** Pinjrakari lattice screen over the upper part of the window, instead of shutters. */
   lattice?: boolean;
+  /** Small sloped tin hood over the window (common on lane facades), in this colour. */
+  hood?: string;
 }
 
 /**
@@ -19,7 +21,7 @@ export interface WindowOpts {
  * The frame sits 0.12 m proud of the glass so the pane reads as recessed.
  * Two wooden shutters hang slightly ajar. The glass is a Pane (instanced and live later).
  */
-export function window({ w, h, side, floor, rand, shutters = true, lattice: screen = false }: WindowOpts): Parts {
+export function window({ w, h, side, floor, rand, shutters = true, lattice: screen = false, hood }: WindowOpts): Parts {
   const p = emptyParts();
   const t = 0.08;
   const d = 0.14;
@@ -51,6 +53,11 @@ export function window({ w, h, side, floor, rand, shutters = true, lattice: scre
       leaf.applyMatrix4(xform([s * (w / 2 + t), 0, d], [0, s * ang, 0]));
       add(p, "wood", leaf);
     }
+  }
+  if (hood) {
+    const hd = range(rand, 0.45, 0.6);
+    add(p, "tin", box([w + 0.5, 0.025, hd], [0, h / 2 + 0.28, hd / 2], hood, [0.38, 0, 0]));
+    add(p, "paint", box([w + 0.3, 0.04, hd * 0.7], [0, h / 2 + 0.33, hd / 2 - 0.05], PAINT.snow, [0.38, 0, 0]));
   }
   p.panes.push({ matrix: xform([0, 0, 0.02]).scale({ x: w, y: h, z: 1 } as never), side, floor });
   return p;

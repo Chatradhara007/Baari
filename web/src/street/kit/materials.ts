@@ -3,14 +3,14 @@
  * Textures are drawn on 512 px canvases from a seeded rand, so they are the same every load.
  * Maps are near-white; the per-vertex `color` gives each piece its tint.
  */
-import { CanvasTexture, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, type Material } from "three";
+import { CanvasTexture, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, type Material } from "three";
 import { createRng, range, type Rand } from "../rng";
 import type { Slot } from "./geo";
 
 const PX = 512;
 
 export const PLASTER_TINTS = ["#D8CBB0", "#A9B79A", "#C9A9A0", "#A7A9A6"] as const;
-export const ROOF_COLORS = ["#4F6B4F", "#7A3B2E", "#3D5A7A", "#8A8F93"] as const;
+export const ROOF_COLORS = ["#4F6B4F", "#7A3B2E", "#3D5A7A", "#8A8F93", "#6E6A62"] as const;
 export const BRICK_TINTS = ["#FFFFFF", "#E8DDD6", "#F2E2D2"] as const;
 export const WOOD = { walnut: "#6B4A30", deodar: "#8A6A48", painted: "#4D5B4A" } as const;
 /** Faded shutter paints seen in Srinagar lanes (green, blue, grey, rust). */
@@ -22,7 +22,7 @@ export const PAINT = {
   darkMetal: "#2E3236",
   snow: "#EEF3F8",
   rail: "#3A3F44",
-  pole: "#9A9890",
+  pole: "#B3AFA4",
   porcelain: "#D8D2C4",
   htPorcelain: "#7A4A35",
   tank: "#62756A",
@@ -101,8 +101,18 @@ function drawTin(ctx: CanvasRenderingContext2D, rand: Rand) {
     ctx.fillStyle = `rgb(${v},${v},${v})`;
     ctx.fillRect(x, 0, 1, PX);
   }
-  for (let i = 0; i < 160; i++) {
-    ctx.fillStyle = `rgba(110,55,25,${range(rand, 0.05, 0.25)})`;
+  // Rust runs down the ribs from the laps and nail lines.
+  for (let i = 0; i < 90; i++) {
+    const x = rand() * PX;
+    const y0 = rand() * PX;
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + range(rand, 60, 260));
+    g.addColorStop(0, `rgba(120,58,24,${range(rand, 0.25, 0.55)})`);
+    g.addColorStop(1, "rgba(120,58,24,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y0, range(rand, 4, 22), 260);
+  }
+  for (let i = 0; i < 220; i++) {
+    ctx.fillStyle = `rgba(110,55,25,${range(rand, 0.08, 0.35)})`;
     ctx.beginPath();
     ctx.ellipse(rand() * PX, rand() * PX, range(rand, 2, 14), range(rand, 4, 40), 0, 0, Math.PI * 2);
     ctx.fill();
@@ -136,8 +146,8 @@ export function createKitMaterials(seed: number): KitMaterials {
     wood: std({ map: canvas(drawWood, seed + 3), roughness: 0.8 }),
     tin: std({ map: canvas(drawTin, seed + 4), roughness: 0.55, metalness: 0.45 }),
     paint: std({ roughness: 0.85 }),
-    // Glass is the one live material (later driven by telemetry). Dark and unlit for now.
-    glass: new MeshStandardMaterial({ color: "#0B141C", roughness: 0.15, metalness: 0.1 }),
+    // Glass is the one live material: unlit, colour per instance (HDR values > 1 feed bloom).
+    glass: new MeshBasicMaterial({ color: "#ffffff" }),
   };
 }
 

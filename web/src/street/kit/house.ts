@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry } from "three";
+import { Color, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Vector3 } from "three";
 import { add, addParts, box, cyl, emptyParts, mergeParts, xform, type Pane, type Parts, type Slot } from "./geo";
 import { PAINT, WOOD } from "./materials";
 import type { KitMaterials } from "./materials";
@@ -92,9 +92,10 @@ export function houseParts(spec: HouseSpec, rand: Rand): Parts {
   }
 
   // Lane facade: 2-3 openings per floor.
-  const n = w > 9.5 ? 3 : rand() < 0.5 ? 2 : 3;
+  // 3-4 bays: enough lane-facing windows that every home in the frame (80) has one.
+  const n = Math.max(3, Math.round(w / 2.7));
   const xs = slots(w, n, rand);
-  const balAt = n === 3 ? 1 : Math.floor(rand() * n);
+  const balAt = Math.floor(n / 2);
   const latticeWindows = spec.balcony === "carved" || rand() < 0.3;
   if (spec.shop) {
     // Door to the flats at one end, shutters across the rest.
@@ -130,7 +131,7 @@ export function houseParts(spec: HouseSpec, rand: Rand): Parts {
       const lat = latticeWindows && !isBal && rand() < 0.7;
       addParts(
         p,
-        window({ w: ww, h: wh, side: "front", floor: f, rand, shutters: !lat && rand() < 0.8, lattice: lat }),
+        window({ w: ww, h: wh, side: "front", floor: f, rand, shutters: !lat && rand() < 0.8, lattice: lat, hood: !isBal && rand() < 0.3 ? spec.roofColor : undefined }),
         xform([x, y0 + sill + wh / 2, zf]),
       );
     });
@@ -185,22 +186,43 @@ export function house(spec: HouseSpec, rand: Rand, mats: KitMaterials): BuiltHou
   return { group, panes: parts.panes, height };
 }
 
-/** All panes of the street in one InstancedMesh. `placed` gives each house's world matrix. */
+/** One placed pane: instance index plus world position, outward normal and what it belongs to. */
+export interface PlacedPane {
+  instance: number;
+  house: number;
+  side: Pane["side"];
+  floor: number;
+  at: Vector3;
+  normal: Vector3;
+}
+
+/** All panes of the street in one InstancedMesh, with a per-instance colour (driven live). */
 export function glassInstances(
   houses: { panes: Pane[]; world: Matrix4 }[],
   mats: KitMaterials,
-): { mesh: InstancedMesh; ranges: { start: number; count: number }[] } {
+): { mesh: InstancedMesh; ranges: { start: number; count: number }[]; placed: PlacedPane[] } {
   const total = houses.reduce((n, h) => n + h.panes.length, 0);
   const mesh = new InstancedMesh(new PlaneGeometry(1, 1), mats.glass, total);
   mesh.name = "glass";
   const ranges: { start: number; count: number }[] = [];
+  const placed: PlacedPane[] = [];
   const m = new Matrix4();
+  const dark = new Color("#05080B");
   let i = 0;
-  for (const h of houses) {
+  houses.forEach((h, hi) => {
     ranges.push({ start: i, count: h.panes.length });
-    for (const pane of h.panes) mesh.setMatrixAt(i++, m.multiplyMatrices(h.world, pane.matrix));
-  }
+    for (const pane of h.panes) {
+      m.multiplyMatrices(h.world, pane.matrix);
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, dark);
+      const at = new Vector3().setFromMatrixPosition(m);
+      const normal = new Vector3(0, 0, 1).transformDirection(m);
+      placed.push({ instance: i, house: hi, side: pane.side, floor: pane.floor, at, normal });
+      i++;
+    }
+  });
   mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   mesh.computeBoundingSphere();
-  return { mesh, ranges };
+  return { mesh, ranges, placed };
 }

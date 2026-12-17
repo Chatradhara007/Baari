@@ -16,7 +16,7 @@ export interface TransformerBuilt {
 }
 
 const SPAN = 2.4; // distance between the two poles
-const POLE_H = 9.5;
+const POLE_H = 11;
 const PLATFORM_Y = 3.2;
 
 /**
