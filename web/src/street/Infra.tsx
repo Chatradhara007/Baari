@@ -1,8 +1,10 @@
 /**
- * Poles P1-P4, the H-frame transformer at x = 22 south, and every wire: the 3-conductor main
- * (TX -> P1, TX -> P2, P2 -> P3 and P2 -> P4 across the lane), 1-2 service drops per home,
- * the incoming HT line, and ~12 TV/internet cables. Main and service wires take their colour
- * from the transformer load of the current telemetry frame (see Live.tsx).
+ * Poles P1-P4, the H-frame transformer at x = 22 south, and every wire, laid out as an
+ * organised overhead LT distribution line: 4 level, parallel conductors (3 phases + neutral)
+ * on matching arms, TX -> P1 -> west, TX -> P2 -> P3 (one crossing) -> P4 -> east; one tidy
+ * two-wire service drop per house from the nearest pole's service arm; one telecom cable per
+ * pole line; the incoming 11 kV line and short HT jumpers at the transformer. Main and service
+ * wires take their colour from the transformer load of the current telemetry frame (Live.tsx).
  */
 import { useEffect, useMemo } from "react";
 import { BoxGeometry, Color, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3, type BufferGeometry, type Material } from "three";
@@ -15,17 +17,25 @@ import { pole, poleTilt } from "./kit/pole";
 import { transformer } from "./kit/transformer";
 import { wire } from "./kit/wire";
 import { useStreetRefs } from "./refs";
-import { STREET_SEED, createRng, int, pick, range, type Rand } from "./rng";
+import { STREET_SEED, createRng } from "./rng";
 
-/** Plan positions. Poles stand on the snowbank lines (lane edge z = +/-3, frontage +/-4). */
+/**
+ * Plan positions (x). Poles stand on the lane edge (z = +/-3) so the line runs straight and
+ * parallel to the lane. P2 -> P4 from the plan is replaced by P3 -> P4 along the north side:
+ * one lane crossing (P2 -> P3) instead of two keeps the network readable.
+ */
 export const POLES = [
-  { id: "P1", x: 8, z: -3.4, lamp: true },
-  { id: "P2", x: 36, z: -3.4, lamp: false },
-  { id: "P3", x: 28, z: 3.4, lamp: false },
-  { id: "P4", x: 52, z: 3.4, lamp: true },
+  { id: "P1", x: 8, z: -3, lamp: true },
+  { id: "P2", x: 36, z: -3, lamp: false },
+  { id: "P3", x: 28, z: 3, lamp: false },
+  { id: "P4", x: 52, z: 3, lamp: true },
 ] as const;
 /** Transformer: south side at x = 22, 0.8 m into the lane from the snowbank (z = -3). */
 export const TX_POS = { x: 22, z: -2.2 } as const;
+/** Main conductor sag (fraction of span): taut and the same on every span. */
+const MAIN_SAG = 0.015;
+const DROP_SAG = 0.025;
+const TELECOM_SAG = 0.02;
 
 /** Load bands for the wire colour (cold blue < 70 %, amber 70-100 %, red > 100 %). */
 export const LOAD_COLORS = { cold: "#5B9BFF", amber: "#FFB020", red: "#FF3B30" } as const;
@@ -34,6 +44,7 @@ export const loadColor = (pct: number) => (pct < 70 ? LOAD_COLORS.cold : pct <= 
 export const WIRE_IDLE = "#3A4048";
 
 const toWorld = (m: Matrix4, v: Vector3) => v.clone().applyMatrix4(m);
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** A point on a house facade, in world coordinates: lx across the facade, y up, z out. */
 function facadePoint(h: Placed, lx: number, y: number, out = 0.12): Vector3 {
@@ -68,6 +79,8 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
   // Poles, merged into one mesh.
   const poleParts = emptyParts();
   const poleLt: Vector3[][] = [];
+  const poleService: Vector3[][] = [];
+  const poleTel: Vector3[] = [];
   const lamps: Vector3[] = [];
   for (const P of POLES) {
     const laneSide = P.z < 0 ? 1 : -1;
@@ -75,13 +88,15 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
     const m = xform([P.x, 0, P.z], poleTilt(rand));
     addParts(poleParts, built.parts, m);
     poleLt.push(built.lt.map((v) => toWorld(m, v)));
+    poleService.push(built.service.map((v) => toWorld(m, v)));
+    poleTel.push(toWorld(m, built.telecom));
     if (built.lamp) lamps.push(toWorld(m, built.lamp));
   }
   // Service brackets on each facade where drops land: built below, with the wires.
   const brackets = emptyParts();
 
   // Transformer: its own group and mesh, so it can be picked (click card) and animated.
-  const txBuilt = transformer({ rand });
+  const txBuilt = transformer({ rand, lineZ: POLES[0].z - TX_POS.z });
   const txMerged = mergeParts(txBuilt.parts, [0, 0]);
   const txMesh = new Mesh(txMerged.geometry, txMerged.slots.map((s) => mats[s]));
   txMesh.name = "transformer-body";
@@ -100,51 +115,59 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
   tx.userData = { kind: "transformer", id: "DT-07" };
   tx.updateMatrixWorld(true);
   const txM = tx.matrixWorld.clone();
-  const txLt = txBuilt.lt.map((v) => toWorld(txM, v));
-  const txHt = txBuilt.ht.map((v) => toWorld(txM, v));
+  const w = (vs: Vector3[]) => vs.map((v) => toWorld(txM, v));
+  const [txWest, txEast, txHt, txFuse, txBush] = [w(txBuilt.ltWest), w(txBuilt.ltEast), w(txBuilt.ht), w(txBuilt.fuses), w(txBuilt.bushings)];
 
-  // Power wires: main line (3 conductors per span) and service drops.
+  // Power wires: the 4-conductor main, then service drops.
   const power: BufferGeometry[] = [];
   const drops: Network["drops"] = {};
-  const span = (a: Vector3[], b: Vector3[], sag: number) => {
-    for (let k = 0; k < 3; k++) power.push(wire(a[k], b[k], { sag, droop: range(rand, 0, 0.01), radius: 0.02, rand }));
+  const span = (a: Vector3[], b: Vector3[]) => {
+    for (let k = 0; k < a.length; k++) power.push(wire(a[k], b[k], { sag: MAIN_SAG, radius: 0.02 }));
   };
+  const shift = (vs: Vector3[], dx: number) => vs.map((v) => v.clone().add(new Vector3(dx, 0, 0)));
   const [p1, p2, p3, p4] = poleLt;
-  span(txLt, p1, 0.025);
-  span(txLt, p2, 0.025);
-  span(p2, p3, 0.03);
-  span(p2, p4, 0.035); // long diagonal across the lane: the far end hangs low
+  span(shift(p1, 8 - 26), p1); // continues west, out of the street
+  span(txWest, p1);
+  span(txEast, p2);
+  span(p2, p3); // the one lane crossing
+  span(p3, p4);
+  span(p4, shift(p4, 18)); // continues east
 
-  const sources = [txLt, ...poleLt];
   let indexCount = power.reduce((n, g) => n + (g.index?.count ?? 0), 0);
   for (const h of layout) {
-    const nDrops = rand() < 0.5 ? 1 : 2;
+    // Nearest pole (in plan) feeds the house; the drop lands at the facade edge nearest it.
+    const k = POLES.map((P, i) => ({ i, d: Math.hypot(P.x - h.x, P.z - h.z) })).sort((a, b) => a.d - b.d)[0].i;
+    const P = POLES[k];
+    const s = h.row === "south" ? 1 : -1;
+    const lx = clamp(s * (P.x - h.x), -h.spec.w / 2 + 0.5, h.spec.w / 2 - 0.5);
+    const anchor = facadePoint(h, lx, clamp(eaveOf(h) - 1.4, 4.8, 7.6));
+    const src = poleService[k].reduce((best, v) => (v.distanceTo(anchor) < best.distanceTo(anchor) ? v : best));
     drops[h.id] = [];
-    for (let k = 0; k < nDrops; k++) {
-      const top = Math.min(7, eaveOf(h) - 0.6);
-      const y = range(rand, 4.5, Math.max(4.6, top));
-      const lx = range(rand, -h.spec.w / 2 + 0.6, h.spec.w / 2 - 0.6);
-      const anchor = facadePoint(h, lx, y);
-      // Nearest pole or the TX; take one of its 4 insulators.
-      const src = sources
-        .map((s) => s[int(rand, 0, 3)])
-        .reduce((best, v) => (v.distanceTo(anchor) < best.distanceTo(anchor) ? v : best));
-      const g = wire(src, anchor, { sag: range(rand, 0.03, 0.06), droop: range(rand, 0, 0.02), radius: 0.012, sway: range(rand, -0.1, 0.1), rand });
+    // Two-wire service (phase + neutral), 7 cm apart, hanging together.
+    for (const dy of [0, -0.07]) {
+      const off = new Vector3(0, dy, 0);
+      const g = wire(src.clone().add(off), anchor.clone().add(off), { sag: DROP_SAG, radius: 0.011 });
       drops[h.id].push({ start: indexCount, count: g.index?.count ?? 0 });
       indexCount += g.index?.count ?? 0;
       power.push(g);
-      addParts(brackets, bracketAt(anchor, h));
     }
+    addParts(brackets, bracketAt(anchor, h));
   }
 
-  // Unpowered-colour wires: incoming 11 kV, HT jumpers, and TV/internet clutter.
+  // Unpowered-colour wires: incoming 11 kV, HT jumpers, and one telecom cable per pole line.
   const dark: BufferGeometry[] = [];
-  for (const v of txHt) dark.push(wire(v, new Vector3(-14, v.y + 0.4, v.z + 0.6), { sag: 0.02, radius: 0.018, rand }));
-  for (const [k, v] of txLt.slice(0, 3).entries()) {
-    dark.push(wire(txHt[k], v, { sag: 0.05, radius: 0.01, rand }));
+  for (const v of txHt) dark.push(wire(v, new Vector3(-14, v.y, v.z), { sag: MAIN_SAG, radius: 0.018 }));
+  for (let k = 0; k < 3; k++) {
+    dark.push(wire(txHt[k], txFuse[k], { sag: 0.04, radius: 0.01 }));
+    dark.push(wire(txFuse[k], txBush[k], { sag: 0.04, radius: 0.01 }));
   }
-  const clutter = clutterWires(rand, layout, poleLt);
-  dark.push(...clutter);
+  const [t1, t2, t3, t4] = poleTel;
+  const tel = (a: Vector3, b: Vector3) => dark.push(wire(a, b, { sag: TELECOM_SAG, radius: 0.014 }));
+  tel(t1.clone().setX(-18), t1);
+  tel(t1, t2);
+  tel(t2, t3);
+  tel(t3, t4);
+  tel(t4, t4.clone().setX(70));
 
   const powerMat = new MeshStandardMaterial({ color: WIRE_IDLE, emissive: WIRE_IDLE, emissiveIntensity: 0.6, roughness: 0.5 });
   const darkMat = new MeshStandardMaterial({ color: "#16191C", roughness: 0.6 });
@@ -195,37 +218,11 @@ function bracketAt(at: Vector3, h: Placed) {
       paint: [
         box([0.04, 0.04, 0.16], [at.x, at.y - 0.02, at.z - s * 0.05], "#3A3F44"),
         cyl(0.03, 0.08, [at.x, at.y + 0.02, at.z], "#D8D2C4", undefined, 6),
+        cyl(0.03, 0.08, [at.x, at.y - 0.05, at.z], "#D8D2C4", undefined, 6),
       ],
     },
     panes: [],
   };
-}
-
-/** ~12 TV / internet cables: across the lane between facades, along rows, pole to facade, some bundled. */
-function clutterWires(rand: Rand, layout: Placed[], poleLt: Vector3[][]): BufferGeometry[] {
-  const out: BufferGeometry[] = [];
-  const south = layout.filter((h) => h.row === "south");
-  const north = layout.filter((h) => h.row === "north");
-  const fp = (h: Placed) => facadePoint(h, range(rand, -h.spec.w / 2 + 0.4, h.spec.w / 2 - 0.4), range(rand, 3.6, Math.min(7.5, eaveOf(h) - 0.4)), 0.05);
-  const add = (a: Vector3, b: Vector3, bundle = 1) => {
-    const sag = range(rand, 0.035, 0.08);
-    const droop = rand() < 0.3 ? range(rand, 0.02, 0.05) : 0;
-    for (let k = 0; k < bundle; k++) {
-      const o = new Vector3(0, -k * 0.05, k * 0.03);
-      out.push(wire(a.clone().add(o), b.clone().add(o), { sag: sag + k * 0.004, droop, radius: 0.01, sway: range(rand, -0.2, 0.2), rand }));
-    }
-  };
-  for (let i = 0; i < 5; i++) add(fp(pick(rand, south)), fp(pick(rand, north)), rand() < 0.4 ? 2 : 1);
-  for (let i = 0; i < 3; i++) {
-    const row = rand() < 0.5 ? south : north;
-    const k = int(rand, 0, row.length - 2);
-    add(fp(row[k]), fp(row[k + 1 + (rand() < 0.5 ? 0 : Math.min(1, row.length - k - 2))]));
-  }
-  for (let i = 0; i < 4; i++) {
-    const p = pick(rand, poleLt)[0].clone().add(new Vector3(0, -range(rand, 1.2, 2.4), 0));
-    add(p, fp(pick(rand, layout)), rand() < 0.5 ? 3 : 1);
-  }
-  return out;
 }
 
 /** Mounts the network and publishes its live handles (wires, lamps, TX, spark point). */
