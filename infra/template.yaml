@@ -188,7 +188,50 @@ Resources:
             AwsIotSqlVersion: "2016-03-23"
             Sql: "SELECT *, topic(3) AS dtId FROM 'baari/dt/+/event'"
 
+  # ---------- Telegram homes ----------
+  TelegramBotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-tg-bot-${Stage}
+      Description: Telegram webhook - /join, comfort band, /status, /cold, /leave
+      CodeUri: ../lambdas/telegram/
+      Handler: bot.handler
+      Layers: []
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - SSMParameterWithSlashPrefixReadPolicy: { ParameterName: !Sub "/baari/${Stage}/telegram-token" }
+        - SSMParameterWithSlashPrefixReadPolicy: { ParameterName: !Sub "/baari/${Stage}/telegram-secret" }
+      Events:
+        Webhook:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Path: /telegram, Method: POST }
+
+  TelegramNotifyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-tg-notify-${Stage}
+      Description: Sends "your turn" messages and Polly Hindi voice notes to real homes
+      CodeUri: ../lambdas/telegram/
+      Handler: notify.handler
+      Layers: []
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - SSMParameterWithSlashPrefixReadPolicy: { ParameterName: !Sub "/baari/${Stage}/telegram-token" }
+        - Statement:
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: "*"
+      Events:
+        RealHomeDecisions:
+          Type: IoTRule
+          Properties:
+            AwsIotSqlVersion: "2016-03-23"
+            Sql: "SELECT *, topic(3) AS dtId FROM 'baari/dt/+/event' WHERE source = 'real' AND world = 'baari'"
+
 Outputs:
+  TelegramWebhookUrl:
+    Description: Register with Telegram setWebhook (see infra/README.md)
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/telegram
   ApiUrl:
     Description: Base URL for the HTTP API (see docs/contracts.md)
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
