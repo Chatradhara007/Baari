@@ -232,8 +232,15 @@ Resources:
       FunctionName: !Sub baari-get-run-${Stage}
       CodeUri: ../lambdas/live/
       Handler: live.get_run
+      Environment:
+        Variables:
+          RESTORE_SM_ARN: !Ref RestoreDTStateMachine
       Policies:
         - DynamoDBReadPolicy: { TableName: !Ref Table }
+        - Statement:
+            - Effect: Allow
+              Action: [states:DescribeExecution, states:GetExecutionHistory]
+              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:execution:baari-restore-dt-${Stage}:*
       Events:
         Get:
           Type: HttpApi

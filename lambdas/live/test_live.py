@@ -86,3 +86,8 @@ def test_start_accepts_base64_body(monkeypatch):
     res = live.start({"body": body, "isBase64Encoded": True})
     assert res["statusCode"] == 202
     assert calls["sfn"]["timeScale"] == 60.0
+
+
+def test_execution_arn():
+    sm = "arn:aws:states:ap-south-1:1:stateMachine:baari-restore-dt-dev"
+    assert live.execution_arn(sm, "r-1") == "arn:aws:states:ap-south-1:1:execution:baari-restore-dt-dev:r-1"

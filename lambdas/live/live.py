@@ -146,7 +146,32 @@ def get_run(event: dict, context: object = None) -> dict:
             out["scenario"] = json.loads(out.get("scenario", "{}"))
         elif sk.startswith("POLICY#"):
             out["policies"][sk.split("#", 1)[1]] = json.loads(it["metrics"]["S"])
+    if out.get("state") != "done" and os.environ.get("RESTORE_SM_ARN"):
+        out["execution"] = execution_status(run_id)
     return {"statusCode": 200, "headers": HEADERS, "body": json.dumps(out, default=str)}
+
+
+def execution_arn(sm_arn: str, run_id: str) -> str:
+    return sm_arn.replace(":stateMachine:", ":execution:", 1) + ":" + run_id
+
+
+def execution_status(run_id: str) -> dict:
+    """Step Functions status for a live run that hasn't finished, so failures show in the API."""
+    sfn = _client("stepfunctions")
+    arn = execution_arn(os.environ["RESTORE_SM_ARN"], run_id)
+    try:
+        ex = sfn.describe_execution(executionArn=arn)
+        out = {"status": ex["status"], "error": ex.get("error"), "cause": (ex.get("cause") or "")[:500] or None}
+        hist = sfn.get_execution_history(executionArn=arn, reverseOrder=True, maxResults=20)["events"]
+        out["ticks"] = sum(1 for e in hist if e["type"] == "TaskStateEntered")
+        failed = next((e for e in hist if e["type"].endswith("Failed")), None)
+        if failed:
+            details = next((v for k, v in failed.items() if k.endswith("EventDetails")), {})
+            out["lastFailure"] = {"type": failed["type"], "error": details.get("error"),
+                                  "cause": (details.get("cause") or "")[:500]}
+        return out
+    except Exception as exc:  # status is a debugging aid; never fail the request for it
+        return {"status": "unknown", "error": type(exc).__name__}
 
 
 def _ddb_plain(v: dict):
