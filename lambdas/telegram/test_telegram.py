@@ -155,3 +155,42 @@ def test_grant_message_uses_event_numbers_when_present():
     text = grant("granted: raw reason", ev)
     assert "10.5 °C" in text and "5.5 °C below" in text and "40 min" in text and "raw reason" not in text
     assert "granted: raw reason" in grant("granted: raw reason")  # old events still work
+
+
+def test_turn_length_is_real_time_at_the_runs_speed():
+    from messages import grant, turn_length
+
+    assert turn_length({"turnSimMin": 20, "timeScale": 5}) == ("about 4 real minutes", "लगभग 4 मिनट")
+    assert turn_length({"turnSimMin": 20, "timeScale": 40}) == ("about 30 real seconds", "लगभग 30 सेकंड")
+    assert turn_length({"turnSimMin": 6, "timeScale": 1}) == ("about 6 real minutes", "लगभग 6 मिनट")
+    assert turn_length({"turnSimMin": 20}) is None and turn_length({}) is None
+    text = grant("r", {"turnSimMin": 20.0, "timeScale": 5.0})
+    assert "about 4 real minutes" in text and "5x" in text and "20 simulated min" in text
+    assert "valid" not in text and "5 min" not in text
+    assert "real" not in grant("r")  # an event without the numbers makes no claim about time
+
+
+def test_grant_from_a_demo_run_tells_the_phone_real_minutes(env):
+    """End to end: the live demo preset's grant event, as the IoT rule delivers it, through notify."""
+    import importlib
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "live"))
+    live = importlib.import_module("live")
+    ddb, tg = env
+    hook(press(7, "band:DT-07:20"))
+    hid = bot.home_id_for(7)
+    req = live.build_request({"preset": "demo"})
+    req["realHomes"] = [{"homeId": hid, "comfortLo": 20, "cold": True}]
+    state, sent = live.init(req), []
+    while not any(p.get("homeId") == hid and p.get("type") == "grant" for p in sent):
+        state = live.tick(state, publish=lambda t, p: sent.append(p))
+    ev = next(p for p in sent if p.get("homeId") == hid and p.get("type") == "grant")
+    assert ev["source"] == "real" and ev["timeScale"] == 5.0
+    assert notify.handler({**ev, "dtId": "DT-07"}) == {"sent": True}
+    from messages import turn_length
+
+    real = turn_length(ev)[0]
+    assert real in tg.calls[-2][1]["text"]
+    assert real == f"about {round(ev['turnSimMin'] / 5)} real minutes"

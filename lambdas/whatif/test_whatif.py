@@ -23,3 +23,31 @@ def test_bad_input_is_400():
     assert handler({"body": "not json"})["statusCode"] == 400
     assert handler({"body": "[1,2]"})["statusCode"] == 400
     assert handler({"body": json.dumps({"tempC": "cold"})})["statusCode"] == 400
+
+
+def _fixture_scenario(tmp_path, monkeypatch):
+    from sim import scenarios
+    from sim.tests import weather_fixture as wf
+
+    path = wf.write(tmp_path / "w.json")
+    monkeypatch.setitem(scenarios.NAMED, "srinagar-night", lambda: scenarios.srinagar_night(path))
+    return wf
+
+
+def test_named_scenario_uses_observed_temp_and_is_labelled(tmp_path, monkeypatch):
+    wf = _fixture_scenario(tmp_path, monkeypatch)
+    res = handler({"body": json.dumps({"scenario": "srinagar-night", "seed": 3})})
+    assert res["statusCode"] == 200
+    body = json.loads(res["body"])
+    assert body["source"] == "sim"
+    assert body["scenarioName"] == "srinagar-night"
+    assert body["provenance"] == "weather: Open-Meteo observed; homes and cut length: simulated"
+    assert body["scenario"]["tempC"] == wf.COLDEST_MEAN == body["weather"]["meanC"]
+    assert body["scenario"]["seed"] == 3
+    assert "provenance" not in json.loads(handler({})["body"])
+
+
+def test_named_scenario_rejects_fixed_overrides_and_unknown_names(tmp_path, monkeypatch):
+    _fixture_scenario(tmp_path, monkeypatch)
+    assert handler({"body": json.dumps({"scenario": "srinagar-night", "tempC": 5})})["statusCode"] == 400
+    assert handler({"body": json.dumps({"scenario": "nowhere"})})["statusCode"] == 400

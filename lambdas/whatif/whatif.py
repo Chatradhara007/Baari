@@ -1,5 +1,7 @@
 """POST /whatif: run all four policies on one simulated evening (see docs/contracts.md).
 
+A body with `"scenario": "srinagar-night"` uses that named scenario's fixed inputs and adds
+`scenarioName`, `provenance` and `weather` to the response (see sim/scenarios.py).
 `sim` comes from the SimLayer, the same code the tests and the Monte Carlo study run.
 """
 from __future__ import annotations
@@ -10,6 +12,7 @@ import logging
 
 from sim.engine import run_evening
 from sim.feeder import Scenario
+from sim.scenarios import apply as apply_named
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -22,13 +25,17 @@ def handler(event: dict, context: object = None) -> dict:
         body = _body(event)
         if not isinstance(body, dict):
             raise ValueError("body must be a JSON object")
+        meta: dict = {}
+        if "scenario" in body:
+            body, meta = apply_named(str(body["scenario"]), {k: v for k, v in body.items() if k != "scenario"})
         sc = Scenario.from_api(body)
     except (ValueError, TypeError) as exc:
         return {"statusCode": 400, "headers": HEADERS, "body": json.dumps({"error": str(exc)})}
 
-    res = run_evening(sc)
+    res = {**run_evening(sc), **meta}
     log.info(json.dumps({
         "msg": "whatif",
+        "scenarioName": meta.get("scenarioName"),
         "scenario": res["scenario"],
         "elapsedMs": res["elapsedMs"],
         "peakPct": {p: r["metrics"]["peakPct"] for p, r in res["policies"].items()},

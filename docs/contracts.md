@@ -74,6 +74,10 @@ _Team note 17 Dec (later): added `voltageV`, `ratedV`, `voltageSource`, and `vol
 `homeId` and `reason` are present for `grant`, `revoke`, `served`. A `grant` also carries the numbers behind
 its reason: `tInC`, `deficitC`, `waitedMin` (use these, never parse `reason`).
 _Team note 17 Dec: added `tInC`, `deficitC`, `waitedMin` on `grant` events; additive only._
+Live events also carry the run's `timeScale` (simulated seconds per real second). A `grant` carries `turnSimMin`,
+the usual length of a turn in simulated minutes (Baari's rotation time; with homes still cold turns end by rotation),
+so real minutes = `turnSimMin / timeScale`.
+_Team note 17 Dec (demo): added `timeScale` on live events and `turnSimMin` on `grant`; additive only._
 
 `baari/run/{runId}/status`
 ```json
@@ -145,6 +149,38 @@ Response:
 {"scenario": "2024-12-03-pulwama", "timeScale": 40, "worlds": ["uncontrolled", "baari"]}
 ```
 returns `{"runId": "r-8f2c"}`. Progress arrives on MQTT.
+Optional `overrides` (an object of /whatif fields) changes the named scenario's inputs.
+Optional `preset`: `"demo"` sets `timeScale` to 5 for filming a phone (fields in the request still win; unknown
+presets are a 400). Without `preset` nothing changes: `timeScale` 40.
+The run ticks in whole seconds and whole 10 s steps, so speeds below 10x tick less often (5x: one step every
+`tickSeconds` = 2 s). `timeScale` in the run and on MQTT is the speed actually run, which can differ from the
+one asked for (e.g. 25 runs at 20). `status` arrives once per tick, so every `tickSeconds`.
+_Team note 17 Dec (demo): added `preset`; `timeScale` now reports the speed actually run; additive only._
+
+## Named scenarios (`sim/scenarios.py`)
+
+`"scenario": "srinagar-night"` works on `POST /whatif` (a new optional request field) and `POST /live/start`.
+- `tempC`: mean of the 6 PM to 10 PM IST readings (both ends included) on the coldest such evening in
+  `data/srinagar-2024-12.json`, Open-Meteo hourly `temperature_2m` for Srinagar, December 2024. Observed.
+- `cutHours`: 3, the cut length of the 3 Dec 2024 style evening (`2024-12-03-pulwama`, the default). Simulated input.
+- Homes, heaters and the transformer stay simulated, so `source` stays `"sim"`.
+- The scenario fixes `tempC` and `cutHours`: sending either with it is a 400. Other fields (seed, adoptionPct, ...) apply.
+  If the data file is not deployed, the request is a 400 that names it. Unknown names: /whatif 400, /live/start runs `default`.
+
+Payloads of a named-scenario run add:
+```json
+{"scenarioName": "srinagar-night",
+ "provenance": "weather: Open-Meteo observed; homes and cut length: simulated",
+ "weather": {"source": "Open-Meteo", "place": "Srinagar", "file": "data/srinagar-2024-12.json",
+             "date": "2024-12-..", "meanC": 0, "minC": 0, "readings": 5, "window": "18:00-22:00 IST",
+             "eveningsInFile": 31}}
+```
+- `/whatif` response: all three fields. `GET /runs/{runId}`: all three (`scenarioName` on every new live run).
+- Live MQTT `telemetry`, `event` and `status` payloads: `provenance` only. Show it next to the `source` label.
+- Runs without a named scenario carry none of these fields.
+
+_Team note 17 Dec: added named scenario `srinagar-night`, request field `scenario` on /whatif, and
+`scenarioName`, `provenance`, `weather` on payloads; additive only._
 
 ### `GET /config`
 What a browser needs for live frames. No secrets: the identity pool gives guests credentials that may only
@@ -186,7 +222,9 @@ _Team note 17 Dec: `runs` is now opt-in (`?runs=1`); everything else unchanged._
 ## Telegram bot
 
 - `/join DT-07` -> buttons 16 / 18 / 20 C for `comfortLo`; creates `HOME#` with `source: "telegram"`.
-- On grant: "Your turn: switch on now (valid 5 min)" with buttons [Switched on] [Not needed]; Polly Hindi voice note attached.
+- On grant: "Your turn: switch your heater on now. At this demo's speed (5x) a turn lasts about 4 real minutes
+  (20 simulated min)", from the event's `turnSimMin` and `timeScale` (seconds under 90 s; no time claim if either is
+  missing), with buttons [Switched on] [Not needed]; Polly Hindi voice note attached.
 - `/status` -> "You're 3rd, about 2 min". `/cold` raises the comfort-deficit flag, once per evening.
 
 ## Security

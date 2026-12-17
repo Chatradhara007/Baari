@@ -125,3 +125,108 @@ def test_first_tick_sends_a_frame_at_power_restore():
         assert frames[0]["simMin"] == 0.0 and frames[0]["powerOn"]
         kinds = [p["type"] for t, p in sent if t.endswith("/event") and p["world"] == world]
         assert kinds[:2] == ["power_cut", "power_restored"]
+
+
+def test_srinagar_night_live_run_is_labelled(tmp_path, monkeypatch):
+    from sim import scenarios
+    from sim.tests import weather_fixture as wf
+
+    path = wf.write(tmp_path / "w.json")
+    monkeypatch.setitem(scenarios.NAMED, "srinagar-night", lambda: scenarios.srinagar_night(path))
+    req = live.build_request({"scenario": "srinagar-night", "timeScale": 120, "overrides": {"adoptionPct": 60}})
+    assert req["scenarioName"] == "srinagar-night"
+    assert req["scenario"]["tempC"] == wf.COLDEST_MEAN and req["scenario"]["adoptionPct"] == 60
+    assert req["scenario"]["cutHours"] == scenarios.CUT_HOURS_3DEC2024
+    assert req["weather"]["date"] == wf.COLDEST_DATE
+    label = "weather: Open-Meteo observed; homes and cut length: simulated"
+    assert req["provenance"] == label
+
+    state = live.init(json.loads(json.dumps(req)))
+    sent = []
+    state = live.tick(json.loads(json.dumps(state)), publish=lambda t, p: sent.append((t, p)))
+    assert sent and all(p["provenance"] == label for _, p in sent)
+    assert all(p["source"] == "sim" for t, p in sent if t.endswith("telemetry"))
+
+    with pytest.raises(ValueError):
+        live.build_request({"scenario": "srinagar-night", "overrides": {"tempC": 4}})
+
+
+def test_default_run_has_no_provenance_and_unknown_names_still_run_default():
+    req = live.build_request({"scenario": "2024-12-03-pulwama"})
+    assert "provenance" not in req and req["scenario"]["tempC"] == -3
+    sent = []
+    live.tick(live.init(req), publish=lambda t, p: sent.append(p))
+    assert all("provenance" not in p for p in sent)
+
+
+def test_srinagar_night_without_data_file_is_a_400(monkeypatch):
+    from sim import weather
+
+    def missing(name):
+        raise FileNotFoundError(name)
+    monkeypatch.setattr(weather, "data_path", missing)
+    res = live.start({"body": json.dumps({"scenario": "srinagar-night"})})
+    assert res["statusCode"] == 400 and "srinagar-2024-12.json" in json.loads(res["body"])["error"]
+
+
+def test_start_and_get_run_keep_the_label(tmp_path, monkeypatch):
+    from sim import scenarios
+    from sim.tests import weather_fixture as wf
+
+    path = wf.write(tmp_path / "w.json")
+    monkeypatch.setitem(scenarios.NAMED, "srinagar-night", lambda: scenarios.srinagar_night(path))
+    stored = {}
+
+    class Fake:
+        def put_item(self, **kw):
+            stored.update(kw["Item"])
+
+        def query(self, **kw):
+            return {"Items": [stored] if kw["ExpressionAttributeValues"][":pk"]["S"].startswith("RUN#") else []}
+
+        def start_execution(self, **kw):
+            pass
+
+    monkeypatch.setenv("TABLE_NAME", "t")
+    monkeypatch.setattr(live, "_client", lambda name: Fake())
+    monkeypatch.setenv("RESTORE_SM_ARN", "arn")
+    run_id = json.loads(live.start({"body": json.dumps({"scenario": "srinagar-night"})})["body"])["runId"]
+    monkeypatch.delenv("RESTORE_SM_ARN")
+    run = json.loads(live.get_run({"pathParameters": {"runId": run_id}})["body"])
+    assert run["scenarioName"] == "srinagar-night"
+    assert run["provenance"] == scenarios.SRINAGAR_PROVENANCE
+    assert run["weather"]["meanC"] == run["scenario"]["tempC"] == wf.COLDEST_MEAN
+
+
+def test_demo_preset_runs_at_5x_and_default_is_unchanged():
+    default = live.build_request({})
+    assert (default["timeScale"], default["tickSeconds"], default["stepsPerTick"]) == (40.0, 1, 4)
+    assert "preset" not in default
+    demo = live.build_request({"preset": "demo"})
+    assert demo["preset"] == "demo" and demo["timeScale"] == 5.0
+    # 10 s steps can't run 5x on 1 s ticks: one step every 2 s instead.
+    assert (demo["tickSeconds"], demo["stepsPerTick"]) == (2, 1)
+    assert live.build_request({"preset": "demo", "timeScale": 20})["timeScale"] == 20.0  # request wins
+    with pytest.raises(ValueError):
+        live.build_request({"preset": "slowmo"})
+
+
+def test_clock_reports_the_speed_it_really_runs():
+    for asked in (1, 2, 3, 5, 7, 10, 25, 40, 60, 120, 500):
+        tick_s, steps, real = live.clock(float(asked), 10.0)
+        assert isinstance(tick_s, int) and tick_s >= 1 and steps >= 1
+        assert real == steps * 10.0 / tick_s
+        assert 120 * 60 / 10 / steps <= 720  # Step Functions history stays far under its limit
+    assert live.clock(5.0, 10.0)[2] == 5.0 and live.clock(1.0, 10.0)[2] == 1.0
+
+
+def test_demo_grant_events_carry_turn_length_and_speed():
+    state, sent = live.init(live.build_request({"preset": "demo", "worlds": ["baari"]})), []
+    while not any(p.get("type") == "grant" for p in sent):
+        state = live.tick(state, publish=lambda t, p: sent.append(p))
+    from sim.policies import Baari
+
+    grant = next(p for p in sent if p.get("type") == "grant")
+    assert grant["turnSimMin"] == Baari.max_on_min and grant["timeScale"] == 5.0
+    status = [p for p in sent if "state" in p]
+    assert status[-1]["timeScale"] == 5.0
