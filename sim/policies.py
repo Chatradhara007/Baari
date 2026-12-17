@@ -177,6 +177,8 @@ class Baari:
             idx = np.flatnonzero(waiting)
             waited = obs.t_min - self.waiting_since[idx]
             score = deficit[idx] + self.wait_weight * waited - self.heat_weight * self.delivered_kwh[idx]
+            if s.priority_c is not None:
+                score = score + s.priority_c[idx]
             for j in np.argsort(-score, kind="stable"):
                 i = idx[j]
                 kw = s.heater_kw[i]

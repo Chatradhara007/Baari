@@ -213,7 +213,7 @@ class Evening:
         granted = getattr(self.policy, "granted", None)
         homes = [
             {"id": s.ids[i], "tIn": round(float(self.t_in[i]), 2), "heaterOn": bool(self.heater_on[i]),
-             "granted": bool(granted[i]) if granted is not None else None, "source": "sim"}
+             "granted": bool(granted[i]) if granted is not None else None, "source": s.source(i)}
             for i in range(s.n)
         ]
         return {

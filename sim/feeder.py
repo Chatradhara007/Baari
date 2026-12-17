@@ -1,7 +1,7 @@
 """Scenario definition and seeded generation of one simulated street (one DT and its homes)."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
 
@@ -94,6 +94,11 @@ class Street:
     wants_at_cut: np.ndarray
     stagger_delay_min: np.ndarray
     base_kw_noise: np.ndarray = field(repr=False)  # (steps, homes), added to base_kw_mean
+    sources: list[str] | None = None              # "sim" or "real" (a Telegram home); None = all sim
+    priority_c: np.ndarray | None = None          # extra degC of priority (a real home said /cold)
+
+    def source(self, i: int) -> str:
+        return "sim" if self.sources is None else self.sources[i]
 
     @property
     def n(self) -> int:
@@ -138,3 +143,33 @@ def generate_street(sc: Scenario) -> Street:
         stagger_delay_min=delay,
         base_kw_noise=noise,
     )
+
+
+MAX_REAL_HOMES = 40
+
+
+def with_real_homes(street: Street, real: list[dict]) -> Street:
+    """Seat Telegram homes in the first places of the simulated street.
+
+    Each entry: {"homeId": str, "comfortLo": float, "cold": bool}. A real home keeps the
+    simulated room physics of the place it takes (we can't measure a judge's room), but uses
+    the comfort band its person chose, always follows Baari, and is labelled `source: "real"`.
+    """
+    real = real[:min(MAX_REAL_HOMES, street.n)]
+    if not real:
+        return street
+    ids = list(street.ids)
+    sources = ["sim"] * street.n
+    lo = street.comfort_lo.copy()
+    controlled = street.controlled.copy()
+    ignorer = street.ignorer.copy()
+    prio = np.zeros(street.n)
+    for i, h in enumerate(real):
+        ids[i] = str(h["homeId"])
+        sources[i] = "real"
+        lo[i] = float(np.clip(float(h.get("comfortLo", 18.0)), 14.0, 22.0))
+        controlled[i] = True
+        ignorer[i] = False
+        prio[i] = 2.0 if h.get("cold") else 0.0
+    return replace(street, ids=ids, sources=sources, comfort_lo=lo, comfort_hi=lo + 2.0,
+                   controlled=controlled, ignorer=ignorer, priority_c=prio)
