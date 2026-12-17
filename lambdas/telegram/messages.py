@@ -1,0 +1,51 @@
+"""Bot text in English and Hindi. Simulated feeder, real phones: every message says so once."""
+from __future__ import annotations
+
+DTS = {"DT-07": "DT-07, Pulwama (simulated feeder)"}
+BANDS = (16, 18, 20)
+TURN_VALID_MIN = 5
+
+WELCOME = ("Baari makes homes on one transformer take turns when power returns, coldest first, "
+           "so the transformer doesn't trip.\n"
+           "Baari ट्रांसफ़ॉर्मर को बचाने के लिए घरों को बारी-बारी से हीटर चलाने देता है, सबसे ठंडे घर को पहले।\n\n"
+           "This is a demo on a simulated feeder; your phone plays one home.\n"
+           "Send /join DT-07 to become a home.")
+
+
+def pick_band(dt_label: str) -> str:
+    return f"You're joining {dt_label}.\nAt what room temperature do you start feeling cold?\nकितने तापमान पर आपको ठंड लगने लगती है?"
+
+
+def joined(home_id: str, dt_label: str, lo: int) -> str:
+    return (f"You are home {home_id} on {dt_label}, comfort from {lo} °C.\n"
+            f"आप अब {dt_label} पर एक घर हैं।\n\n"
+            "When the power comes back, wait here for your turn. /status shows where you are; "
+            "/cold if someone at home is too cold; /leave to stop.")
+
+
+def grant(reason: str) -> str:
+    return (f"Your turn: switch your heater on now (valid {TURN_VALID_MIN} min).\n"
+            f"आपकी बारी: अभी हीटर चालू करें ({TURN_VALID_MIN} मिनट तक)।\n\n{reason}")
+
+
+GRANT_VOICE_HI = "आपकी बारी आ गई है। अभी अपना हीटर चालू करें।"
+
+
+def revoke(reason: str) -> str:
+    if reason.startswith("rotated"):
+        return ("Please switch your heater off now, so a colder home can warm up. You'll get another turn.\n"
+                "कृपया अभी हीटर बंद करें, ताकि ज़्यादा ठंडे घर को गर्मी मिल सके। आपकी बारी फिर आएगी।")
+    return ("Please switch your heater off now: the transformer is overloaded.\n"
+            "कृपया अभी हीटर बंद करें, ट्रांसफ़ॉर्मर पर लोड ज़्यादा है।")
+
+
+def served(reason: str) -> str:
+    return ("You're warm now. Please switch the heater off so others get their turn. Thank you!\n"
+            "आपका कमरा गर्म हो गया है। कृपया हीटर बंद करें ताकि दूसरों की बारी आ सके। धन्यवाद!")
+
+
+COLD_OK = "Noted: your home moves up the queue this evening.\nठीक है, आज शाम आपके घर को पहले बारी मिलेगी।"
+COLD_USED = "You've already used /cold this evening. / आप आज शाम /cold इस्तेमाल कर चुके हैं।"
+NOT_JOINED = "You haven't joined yet. Send /join DT-07."
+LEFT = "You've left. Thanks for helping! / धन्यवाद!"
+UNKNOWN_DT = "Only DT-07 is open in this demo. Send /join DT-07."
