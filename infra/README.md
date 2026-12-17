@@ -46,7 +46,23 @@ curl -s "<ApiUrl>/runs/<runId>"                                         # metric
 Watch a live run in the IoT Core console's MQTT test client by subscribing to `baari/#`,
 and in the Step Functions console (`baari-restore-dt-dev`).
 
+## 5. Monte Carlo evidence study
+
+1,000 simulated evenings (seeds 1..1000; temperature, cut length, heater mix, adoption
+0/30/60/100 % and ignore share drawn by `sim/montecarlo.py`), all four policies on each.
+The execution name becomes the `studyId`:
+
+```bash
+aws stepfunctions start-execution --state-machine-arn <MonteCarloStateMachineArn> --name mc-2026-12-18
+curl -s "<ApiUrl>/evidence"                         # latest study; or ?studyId=mc-2026-12-18
+```
+
+Each seed's metrics land in `s3://<EvidenceBucketName>/mc/<studyId>/seed-NNNN.json`; the
+mean/p05/p95 table goes to DynamoDB `MC#<studyId>` / `SUMMARY`. Reproduce one seed locally with
+`python -c "from sim.montecarlo import run_seed; print(run_seed(17))"`.
+
 ## Cost guard
 
 Set an AWS Budgets alarm at $20 before the demo. A live run is about 180 Step Functions
-transitions and 180 short Lambda calls.
+transitions and 180 short Lambda calls. A Monte Carlo study is about 1,000 Lambda calls of
+under a second each plus 1,000 Express child executions: a few cents.

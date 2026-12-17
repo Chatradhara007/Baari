@@ -250,6 +250,86 @@ Resources:
         - LambdaInvokePolicy: { FunctionName: !Ref LiveTickFunction }
         - LambdaInvokePolicy: { FunctionName: !Ref LiveFinishFunction }
 
+  # ---------- Monte Carlo evidence study ----------
+  EvidenceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  McSeedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-mc-seed-${Stage}
+      Description: One Monte Carlo seed - four policies on one simulated evening, JSON to S3
+      CodeUri: ../lambdas/montecarlo/
+      Handler: mc.seed
+      Timeout: 30
+      Environment:
+        Variables:
+          BUCKET_NAME: !Ref EvidenceBucket
+      Policies:
+        - S3WritePolicy: { BucketName: !Ref EvidenceBucket }
+
+  McAggregateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-mc-aggregate-${Stage}
+      Description: Reads every seed JSON of a study, writes mean/p05/p95 to MC#{studyId}
+      CodeUri: ../lambdas/montecarlo/
+      Handler: mc.aggregate
+      Timeout: 300
+      Environment:
+        Variables:
+          BUCKET_NAME: !Ref EvidenceBucket
+      Policies:
+        - S3ReadPolicy: { BucketName: !Ref EvidenceBucket }
+        - DynamoDBWritePolicy: { TableName: !Ref Table }
+
+  EvidenceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-evidence-${Stage}
+      Description: GET /evidence - latest Monte Carlo study summary
+      CodeUri: ../lambdas/montecarlo/
+      Handler: mc.evidence
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref Table }
+      Events:
+        Get:
+          Type: HttpApi
+          Properties: { ApiId: !Ref HttpApi, Path: /evidence, Method: GET }
+
+  MonteCarloStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub baari-mc-${Stage}
+      DefinitionUri: ../statemachines/montecarlo.asl.json
+      DefinitionSubstitutions:
+        SeedFunctionArn: !GetAtt McSeedFunction.Arn
+        AggregateFunctionArn: !GetAtt McAggregateFunction.Arn
+      Tracing: { Enabled: true }
+      Policies:
+        - LambdaInvokePolicy: { FunctionName: !Ref McSeedFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref McAggregateFunction }
+        - Statement:
+            # Distributed Map runs each item as a child execution of this state machine.
+            - Effect: Allow
+              Action: states:StartExecution
+              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:baari-mc-${Stage}
+            - Effect: Allow
+              Action: [states:DescribeExecution, states:StopExecution]
+              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:execution:baari-mc-${Stage}/*
+
   # ---------- IoT Core: events into DynamoDB ----------
   IngestFunction:
     Type: AWS::Serverless::Function
@@ -322,3 +402,8 @@ Outputs:
     Value: !Ref RestoreDTStateMachine
   DashboardUrl:
     Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/baari-${Stage}
+  MonteCarloStateMachineArn:
+    Description: Start with execution name = studyId, e.g. mc-2026-12-18 (see infra/README.md)
+    Value: !Ref MonteCarloStateMachine
+  EvidenceBucketName:
+    Value: !Ref EvidenceBucket
