@@ -6,10 +6,6 @@ Parameters:
   Stage:
     Type: String
     Default: dev
-  ReportModelId:
-    Type: String
-    Default: anthropic.claude-opus-5-5,anthropic.claude-opus-4-8
-    Description: Claude models on Amazon Bedrock (bedrock-mantle), comma-separated and tried in order, for the lineman report
 
 Globals:
   Function:
@@ -414,7 +410,6 @@ Resources:
       Environment:
         Variables:
           BEDROCK_REGION: !Ref AWS::Region
-          REPORT_MODEL_ID: !Ref ReportModelId
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
