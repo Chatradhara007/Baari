@@ -185,3 +185,23 @@ def test_grant_events_carry_the_numbers_behind_the_reason():
     ev.run(max_steps=2)
     grants = [e for e in ev.events if e["type"] == "grant"]
     assert grants and all({"tInC", "deficitC", "waitedMin"} <= set(e) for e in grants)
+
+
+def test_frames_carry_modelled_voltage():
+    sc = Scenario()
+    street = generate_street(sc)
+    ev = Evening(street, sc, "uncontrolled")
+    first = ev.frame()
+    assert first["voltageV"] == first["ratedV"] and first["voltageSource"] == "modelled"
+    ev.run(max_steps=6)
+    loaded = ev.frame()
+    assert loaded["voltageV"] < first["voltageV"]
+    assert all(h["voltV"] < loaded["voltageV"] for h in loaded["homes"] if h["heaterOn"])
+    # Baari keeps the transformer lighter, so voltage stays higher than with no control.
+    other = Evening(street, sc, "baari")
+    other.run(max_steps=6)
+    assert other.frame()["voltageV"] > loaded["voltageV"]
+    # Same seed, same voltage: the service-line resistances are deterministic.
+    again = Evening(street, sc, "uncontrolled")
+    again.run(max_steps=6)
+    assert again.frame()["homes"] == loaded["homes"]
