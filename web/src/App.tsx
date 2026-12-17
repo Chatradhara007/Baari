@@ -8,26 +8,34 @@ import { Legend } from "./ui/Legend";
 import { TxCard } from "./ui/TxCard";
 import { ViewBar } from "./ui/ViewBar";
 
-/** Debug query params: `world` (which world the street shows), `t` (start at simMin t), `play`. */
-function params(): { world: World; t: number | null; play: boolean } {
+/**
+ * Debug query params: `world` (which world the street shows), `t` (start at simMin t), `play`,
+ * `mock` (recording name in public/mock; default street12).
+ */
+function params(): { world: World; t: number | null; play: boolean; mock: string | undefined } {
   const q = new URLSearchParams(location.search);
   const w = q.get("world") as World | null;
   const t = Number(q.get("t"));
-  return { world: w && WORLDS.includes(w) ? w : "baari", t: q.has("t") && Number.isFinite(t) ? t : null, play: q.has("play") };
+  return {
+    world: w && WORLDS.includes(w) ? w : "baari",
+    t: q.has("t") && Number.isFinite(t) ? t : null,
+    play: q.has("play"),
+    mock: q.get("mock") ?? undefined,
+  };
 }
 
 export function App() {
-  const { world, t, play } = params();
+  const { world, t, play, mock } = params();
   useEffect(() => {
     void useTelemetry
       .getState()
-      .load()
+      .load(mock)
       .then(() => {
         if (t !== null) useTelemetry.getState().scrub(t);
         if (play) useTelemetry.getState().play();
       });
     return startClock();
-  }, [t, play]);
+  }, [t, play, mock]);
   return (
     <>
       <Street world={world} />

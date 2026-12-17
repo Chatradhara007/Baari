@@ -3,7 +3,11 @@
  * Clock `t` is in simulated minutes. Speed is simulated seconds per real second.
  */
 import { create } from "zustand";
-import { frameAt, listMocks, loadMock, type Recording, type TelemetryFrame, type World } from "./telemetry";
+import { adaptRecording, streetFrameAt, type StreetFrame, type StreetRecording } from "./adapt";
+import { loadMock, type World } from "./telemetry";
+
+/** The recording the street plays: 12 homes on 15 kVA, all four worlds (see web/scripts/mock_live.py). */
+export const DEFAULT_MOCK = "street12";
 
 export const SPEEDS = [1, 10, 60] as const;
 
@@ -21,13 +25,13 @@ type Status = "idle" | "loading" | "ready" | "error";
 export interface TelemetryState {
   status: Status;
   error: string | null;
-  recording: Recording | null;
+  recording: StreetRecording | null;
   t: number;
   stage: Stage;
   playing: boolean;
   speed: Speed;
   /** Current frame per world at time t. */
-  frames: Partial<Record<World, TelemetryFrame | null>>;
+  frames: Partial<Record<World, StreetFrame | null>>;
 
   load: (name?: string) => Promise<void>;
   play: () => void;
@@ -39,11 +43,11 @@ export interface TelemetryState {
   advance: (dtSec: number) => void;
 }
 
-function framesAt(rec: Recording | null, t: number): TelemetryState["frames"] {
+function framesAt(rec: StreetRecording | null, t: number): TelemetryState["frames"] {
   if (!rec) return {};
   if (t < 0) return Object.fromEntries(rec.worlds.map((w) => [w, null]));
   // From the restore (t = 0) up to the first frame (t = 1 min) the street shows the first frame.
-  return Object.fromEntries(rec.worlds.map((w) => [w, frameAt(rec.frames[w], t) ?? rec.frames[w]?.[0] ?? null]));
+  return Object.fromEntries(rec.worlds.map((w) => [w, streetFrameAt(rec.frames[w], t) ?? rec.frames[w]?.[0] ?? null]));
 }
 
 /** Only replaces frames whose identity changed, so subscribers to one world don't re-render. */
@@ -65,9 +69,7 @@ export const useTelemetry = create<TelemetryState>()((set, get) => ({
   load: async (name) => {
     set({ status: "loading", error: null, playing: false });
     try {
-      const recName = name ?? (await listMocks())[0];
-      if (!recName) throw new Error("no recordings in public/mock");
-      const recording = await loadMock(recName);
+      const recording = adaptRecording(await loadMock(name ?? DEFAULT_MOCK));
       set({ status: "ready", recording, t: -PRE_ROLL_MIN, stage: "normal", frames: framesAt(recording, -PRE_ROLL_MIN) });
     } catch (e) {
       set({ status: "error", error: e instanceof Error ? e.message : String(e) });
@@ -103,7 +105,7 @@ export const useTelemetry = create<TelemetryState>()((set, get) => ({
 }));
 
 /** Selector hook for one world's current frame. */
-export const useWorldFrame = (world: World): TelemetryFrame | null =>
+export const useWorldFrame = (world: World): StreetFrame | null =>
   useTelemetry((s) => s.frames[world] ?? null);
 
 /** Drives `advance` from requestAnimationFrame. Returns a stop function. */
