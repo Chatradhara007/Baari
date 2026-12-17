@@ -40,6 +40,10 @@ export function Legend() {
           <div style={{ ...muted, marginTop: 6 }}>Structures</div>
           <div>TX · pole transformer, click it</div>
           <div>P1–P4 · LT poles (labels in Aerial plan)</div>
+          <div>
+            <span style={{ background: "#f5c542", color: "#1a1400", borderRadius: 3, padding: "0 3px", marginRight: 4 }}>📍</span>
+            a real (Telegram) home
+          </div>
           <div style={{ ...muted, marginTop: 6 }}>Data: {source === "real" ? "real" : source === "sim" ? "simulated" : "—"}</div>
         </>
       )}

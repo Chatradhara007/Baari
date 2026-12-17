@@ -70,10 +70,15 @@ export function mapPanesToHomes(placed: PlacedPane[], houseIds: string[]): PaneR
 export function Houses({ mats, seed = STREET_SEED, labels = true }: { mats: KitMaterials; seed?: number; labels?: boolean }) {
   const street = useMemo(() => buildHouses(seed, mats), [seed, mats]);
   useEffect(() => {
-    useStreetRefs.getState().set({ glass: street.glass, panes: street.panes, houses: street.root });
+    useStreetRefs.getState().set({
+      glass: street.glass,
+      panes: street.panes,
+      houses: street.root,
+      houseTops: Object.fromEntries(street.homes.map((h) => [h.id, h.labelAt])),
+    });
     document.body.dataset.homePanes = String(street.panes.filter((p) => p.home >= 0).length);
     return () => {
-      useStreetRefs.getState().set({ glass: null, panes: [], houses: null });
+      useStreetRefs.getState().set({ glass: null, panes: [], houses: null, houseTops: {} });
       street.dispose();
     };
   }, [street]);

@@ -22,6 +22,8 @@ interface StreetRefs {
   tx: Group | null;
   /** Root of all house groups (userData.id = "B1".."B12") and the shared glass mesh. */
   houses: Group | null;
+  /** Label point above each building's roof, by id ("B1".."B12"). */
+  houseTops: Record<string, Vector3>;
   spark: Object3D | null;
   glass: InstancedMesh | null;
   panes: PaneRef[];
@@ -34,6 +36,7 @@ interface StreetRefs {
 export const useStreetRefs = create<StreetRefs>()((set) => ({
   tx: null,
   houses: null,
+  houseTops: {},
   spark: null,
   glass: null,
   panes: [],

@@ -64,7 +64,8 @@ export function HoverCard({ world }: { world: World }) {
           return (
             <div key={k} style={{ fontWeight: k === hovered ? 700 : 400, whiteSpace: "nowrap" }}>
               <span style={swatch(STATUS_COLOR[st])} />
-              {h.id} · {h.roomC.toFixed(1)} °C · {st}
+              {h.id}
+              {h.source === "real" && <b style={{ color: "#f5c542" }}> 📍 real</b>} · {h.roomC.toFixed(1)} °C · {st}
               {turn && <b> · {turn}</b>}
             </div>
           );
