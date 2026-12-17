@@ -40,6 +40,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--once"]:  # one request: body on stdin, Lambda result JSON on stdout
+        print(json.dumps(whatif.handler({"body": sys.stdin.read()})))
+        raise SystemExit(0)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8787
     print(f"POST http://127.0.0.1:{port}/whatif (simulated, real handler)", file=sys.stderr)
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

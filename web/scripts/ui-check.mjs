@@ -30,7 +30,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.goto(`${url}?t=30&world=baari`, { waitUntil: "load" });
+  await page.goto(`${url}?replay&t=30&world=baari`, { waitUntil: "load" });
   await page.waitForSelector("body[data-street-ready='true'] canvas", { timeout: 30_000 });
   await page.waitForSelector("[data-testid='hud'][data-status='ready']", { timeout: 30_000 });
   await page.waitForTimeout(500);

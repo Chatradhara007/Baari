@@ -72,7 +72,7 @@ try {
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
-    await page.goto(`${url}?${job.query}`, { waitUntil: "load" });
+    await page.goto(`${url}?replay&${job.query}`, { waitUntil: "load" });
     await page.waitForSelector("body[data-street-ready='true'] canvas", { timeout: 30_000 });
     await page.waitForSelector("[data-testid='hud']:is([data-status='ready'], [data-status='error'])", { timeout: 30_000 });
     const hudStatus = await page.getAttribute("[data-testid='hud']", "data-status");

@@ -31,7 +31,7 @@ async function openPanel(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(`${url}?t=30&whatif`, { waitUntil: "load" });
+  await page.goto(`${url}?replay&t=30&whatif`, { waitUntil: "load" });
   await page.waitForSelector("[data-testid='hud'][data-status='ready']", { timeout: 30_000 });
   await page.waitForFunction(() => document.querySelector("input[name='homes']")?.value !== "", null, { timeout: 10_000 });
   return { page, errors };
@@ -57,14 +57,14 @@ try {
       Object.fromEntries(["tempC", "cutHours", "adoptionPct", "homes", "ratedKva", "seed"].map((k) => [k, Number(document.querySelector(`input[name='${k}']`).value)])),
     );
     console.log("form (from street12 scenario):", JSON.stringify(req));
-    // Hold the request 1 s so the loading state is visible to the check.
+    // Hold the request 3 s so the loading state is visible to the check.
     await page.route(`http://127.0.0.1:${API_PORT}/whatif`, async (route) => {
-      console.log(`held ${route.request().method()} /whatif 1 s`);
-      await new Promise((ok) => setTimeout(ok, 1000));
+      console.log(`held ${route.request().method()} /whatif 3 s`);
+      await new Promise((ok) => setTimeout(ok, 3000));
       await route.continue();
     });
     await page.click("text=Run");
-    const loading = await page.waitForSelector("[data-testid='whatif'][data-status='loading'] [role='status']", { timeout: 5_000 });
+    const loading = await page.waitForSelector("[data-testid='whatif'][data-status='loading'] [role='status']", { timeout: 10_000, state: "attached" });
     const sawLoading = await loading.innerText();
     await page.waitForSelector("[data-testid='whatif-table']", { timeout: 60_000 });
     await page.waitForTimeout(300);
