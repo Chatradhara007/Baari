@@ -3,6 +3,10 @@ import { DebugHud } from "./data/DebugHud";
 import { startClock, useTelemetry } from "./data/store";
 import { WORLDS, type World } from "./data/telemetry";
 import { Street } from "./street/Street";
+import { HoverCard } from "./ui/HoverCard";
+import { Legend } from "./ui/Legend";
+import { TxCard } from "./ui/TxCard";
+import { ViewBar } from "./ui/ViewBar";
 
 /** Debug query params: `world` (which world the street shows), `t` (start at simMin t), `play`. */
 function params(): { world: World; t: number | null; play: boolean } {
@@ -28,6 +32,10 @@ export function App() {
     <>
       <Street world={world} />
       <DebugHud />
+      <ViewBar />
+      <TxCard world={world} />
+      <Legend />
+      <HoverCard world={world} />
     </>
   );
 }
