@@ -133,7 +133,7 @@ returns `{"runId": "r-8f2c"}`. Progress arrives on MQTT.
 ### `GET /runs/{runId}`
 Returns the `RUN#` summary item plus its policy metrics. `state` is `restoring`, `done` or `failed`.
 A failed run also carries `failure` (`"<error>: <cause>"`) and `failedAt`. While a run is not done the
-response adds `execution` (Step Functions status, tick count, last failure) for debugging.
+response adds `execution` (Step Functions status, last state entered, last failure) for debugging.
 _Team note 17 Dec: added `failed`, `failure`, `execution`; additive only._
 
 ### `GET /runs/{runId}/report`

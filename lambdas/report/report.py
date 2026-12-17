@@ -130,12 +130,15 @@ def handler(event: dict, context: object = None) -> dict:
 
     events = _run_events(table, run_id)
     facts = build_facts({"scenario": json.loads(summary_item.get("scenario", {}).get("S", "{}"))}, policies, events)
-    text, by = _generate(facts)
-    body = json.dumps({"runId": run_id, "source": "sim", "generatedBy": by, "report": text, "facts": facts},
-                      ensure_ascii=False)
-    _ddb().update_item(TableName=table, Key={"PK": {"S": f"RUN#{run_id}"}, "SK": {"S": "SUMMARY"}},
-                       UpdateExpression="SET report = :r", ExpressionAttributeValues={":r": {"S": body}})
-    log.info(json.dumps({"msg": "report", "runId": run_id, "generatedBy": by}))
+    text, by, why = _generate(facts)
+    out = {"runId": run_id, "source": "sim", "generatedBy": by, "report": text, "facts": facts}
+    if why:
+        out["fallbackReason"] = why
+    body = json.dumps(out, ensure_ascii=False)
+    if by == "bedrock":  # template reports are not cached, so the model is tried again next time
+        _ddb().update_item(TableName=table, Key={"PK": {"S": f"RUN#{run_id}"}, "SK": {"S": "SUMMARY"}},
+                           UpdateExpression="SET report = :r", ExpressionAttributeValues={":r": {"S": body}})
+    log.info(json.dumps({"msg": "report", "runId": run_id, "generatedBy": by, "fallbackReason": why}))
     return {"statusCode": 200, "headers": HEADERS, "body": body}
 
 
@@ -152,7 +155,8 @@ def _run_events(table: str, run_id: str) -> list[dict]:
         kw["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
 
-def _generate(facts: dict) -> tuple[str, str]:
+def _generate(facts: dict) -> tuple[str, str, str | None]:
+    """Returns (report, generatedBy, fallbackReason). The reason is a short error label, never a secret."""
     try:
         res = _claude().messages.create(
             model=MODEL_ID, max_tokens=2000, system=SYSTEM,
@@ -165,8 +169,8 @@ def _generate(facts: dict) -> tuple[str, str]:
         bad = unsupported_numbers(text, facts)
         if bad or len(text.splitlines()) != 8:
             log.warning(json.dumps({"msg": "report rejected", "unsupported": sorted(bad)}))
-            return template_report(facts), "template"
-        return text, "bedrock"
-    except Exception:
+            return template_report(facts), "template", "model text failed the number check"
+        return text, "bedrock", None
+    except Exception as exc:
         log.exception("bedrock report failed")
-        return template_report(facts), "template"
+        return template_report(facts), "template", f"{type(exc).__name__}: {str(exc)[:200]}"
