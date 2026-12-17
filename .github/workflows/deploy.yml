@@ -1,0 +1,37 @@
+name: deploy
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["infra/**", "sim/**", "lambdas/**", "statemachines/**"]
+permissions:
+  id-token: write
+  contents: read
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "numpy>=1.26,<3" pytest
+      - run: pytest -q
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::119473395401:role/baari-github-deploy' }}
+          aws-region: ap-south-1
+      - name: sam build
+        working-directory: infra
+        run: sam build
+      - name: sam deploy
+        working-directory: infra
+        run: sam deploy --config-env dev --no-fail-on-empty-changeset
+      - name: Stack outputs
+        run: aws cloudformation describe-stacks --stack-name baari-dev --query "Stacks[0].Outputs" --output table

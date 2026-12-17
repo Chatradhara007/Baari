@@ -19,6 +19,24 @@ aws ssm put-parameter --name /baari/dev/telegram-secret --type SecureString --va
 
 ## 2. Deploy
 
+### Recommended: from GitHub Actions (works from any laptop, no local Python 3.12 needed)
+
+Once, from your laptop (creates an IAM role that only workflows on `main` of this repo can assume; no AWS keys go into GitHub):
+
+```bash
+aws cloudformation deploy --template-file infra/github-deploy-role.yaml \
+  --stack-name baari-github-oidc --capabilities CAPABILITY_NAMED_IAM --region ap-south-1
+```
+
+If it fails because the GitHub OIDC provider already exists, add `--parameter-overrides CreateOidcProvider=false`.
+
+After that, every merge to `main` that touches `infra/`, `sim/`, `lambdas/` or `statemachines/` deploys `baari-dev`.
+To deploy by hand: GitHub, Actions tab, "deploy", Run workflow. The last step prints the stack outputs.
+
+### Alternative: from your laptop
+
+Needs Python 3.12 on PATH (the Lambda runtime) and `make` (for the sim layer), so on Windows use WSL.
+
 ```bash
 cd infra
 sam build && sam deploy --config-env dev
