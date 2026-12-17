@@ -1,0 +1,85 @@
+import { Canvas, useThree } from "@react-three/fiber";
+import { useEffect } from "react";
+import { ACESFilmicToneMapping, FogExp2, SRGBColorSpace, Vector3 } from "three";
+
+/** Units are metres. Lane runs along X from 0 to 60, Z is across the lane, Y is up (docs plan). */
+export const LANE_LENGTH = 60;
+export const LANE_WIDTH = 6;
+
+export const FOG_COLOR = "#0E1820";
+export const FOG_DENSITY = 0.018;
+
+/** Hero view: elevated three-quarter view down the lane. */
+export const HERO_CAMERA = {
+  position: new Vector3(-6, 14, -16),
+  target: new Vector3(24, 3, 2),
+  fov: 45,
+} as const;
+
+function HeroCamera() {
+  const camera = useThree((s) => s.camera);
+  useEffect(() => {
+    camera.position.copy(HERO_CAMERA.position);
+    camera.lookAt(HERO_CAMERA.target);
+    camera.updateProjectionMatrix();
+  }, [camera]);
+  return null;
+}
+
+function Ground() {
+  return (
+    <mesh
+      name="ground"
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[LANE_LENGTH / 2, 0, 0]}
+      receiveShadow
+    >
+      <planeGeometry args={[LANE_LENGTH, LANE_WIDTH]} />
+      <meshStandardMaterial color="#C9D3DC" roughness={0.95} />
+    </mesh>
+  );
+}
+
+/** Marks the page ready for the screenshot script once the first frames have drawn. */
+function ReadyFlag() {
+  useEffect(() => {
+    let frames = 0;
+    let id = 0;
+    const tick = () => {
+      frames += 1;
+      if (frames >= 3) {
+        document.body.dataset.streetReady = "true";
+        return;
+      }
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return null;
+}
+
+export function Street() {
+  return (
+    <Canvas
+      shadows
+      camera={{
+        position: HERO_CAMERA.position.toArray(),
+        fov: HERO_CAMERA.fov,
+        near: 0.1,
+        far: 400,
+      }}
+      gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, outputColorSpace: SRGBColorSpace }}
+      onCreated={({ scene, gl }) => {
+        scene.fog = new FogExp2(FOG_COLOR, FOG_DENSITY);
+        gl.setClearColor(FOG_COLOR);
+      }}
+    >
+      <HeroCamera />
+      <hemisphereLight args={["#1B2A3A", "#0D1218", 0.6]} />
+      <directionalLight color="#9DB7E0" intensity={0.5} position={[10, 30, -20]} />
+      <Ground />
+      <ReadyFlag />
+    </Canvas>
+  );
+}
