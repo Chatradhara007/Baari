@@ -142,13 +142,17 @@ Every number in `report` appears in `facts`; if Claude's text had any other numb
 
 ### `GET /evidence`
 `table` blends every evening of the study. `byAdoption` splits the same evenings by adoption level
-(`"0"`, `"30"`, `"60"`, `"100"`, with `n` evenings each); lead with `"100"`. At `"0"` Baari equals uncontrolled.
+(`"0"`, `"30"`, `"60"`, `"100"`, with `n` evenings each). At `"0"` Baari equals uncontrolled. Lead with `"30"`:
+Baari's edge is robustness when only some homes follow it (full adoption is a tie with round robin on trips).
+Show `trips`, `overloadMin100` and `lossOfLifeMin` together: at 60% round robin rarely trips but sits above
+100% load for about 115 min, while Baari stays within rating. `runs` is only returned with `?runs=1` (about 55 KB).
 ```json
 {"source": "sim", "studyId": "mc-2026-12-18", "seeds": 1000,
  "table": {"baari": {"peakPct": {"mean": 0, "p05": 0, "p95": 0}, "...": {}}},
  "byAdoption": {"100": {"n": 0, "table": {"baari": {"...": {}}}}, "60": {}, "30": {}, "0": {}},
- "runs": [{"seed": 1, "s3Key": "mc/mc-2026-12-18/seed-0001.json"}]}
+ "runs": [{"seed": 1, "s3Key": "mc/mc-2026-12-18/seed-0001.json"}]}   // only with ?runs=1
 ```
+_Team note 17 Dec: `runs` is now opt-in (`?runs=1`); everything else unchanged._
 
 ## Telegram bot
 

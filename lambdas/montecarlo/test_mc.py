@@ -103,14 +103,15 @@ def test_evidence_returns_contract_shape_for_latest_and_named_study():
     res = mc.evidence({}, ddb=ddb)
     assert res["statusCode"] == 200
     body = json.loads(res["body"])
-    assert set(body) == {"source", "studyId", "seeds", "table", "byAdoption", "runs"}
+    assert set(body) == {"source", "studyId", "seeds", "table", "byAdoption"}
     assert sum(g["n"] for g in body["byAdoption"].values()) == 3
     for g in body["byAdoption"].values():
         assert set(g["table"]) == set(POLICY_NAMES)
     assert body["source"] == "sim" and body["studyId"] == "mc-b" and body["seeds"] == 3
     assert set(body["table"]) == set(POLICY_NAMES)
     assert set(body["table"]["baari"]["peakPct"]) == {"mean", "p05", "p95"}
-    assert body["runs"][0] == {"seed": 3, "s3Key": "mc/mc-b/seed-0003.json"}
+    with_runs = json.loads(mc.evidence({"queryStringParameters": {"runs": "1"}}, ddb=ddb)["body"])
+    assert with_runs["runs"][0] == {"seed": 3, "s3Key": "mc/mc-b/seed-0003.json"}
 
     named = json.loads(mc.evidence({"queryStringParameters": {"studyId": "mc-a"}}, ddb=ddb)["body"])
     assert named["studyId"] == "mc-a" and named["seeds"] == 2
