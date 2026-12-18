@@ -6,7 +6,7 @@ const STAGE_LABEL: Record<Stage, string> = {
   cut: `power cut (compressed)`,
   restore: "restore",
 };
-import { homesOn } from "./telemetry";
+import { homesOn } from "./adapt";
 
 const box: React.CSSProperties = {
   position: "fixed",

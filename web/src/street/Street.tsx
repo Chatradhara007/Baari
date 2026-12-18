@@ -6,6 +6,7 @@ import { CameraRig, FOG_DENSITY, POSES } from "./CameraRig";
 import { Capture } from "./Capture";
 import { Houses } from "./Houses";
 import { Picker } from "./Picker";
+import { RealPins } from "./RealPins";
 import { Infra } from "./Infra";
 import { Live } from "./Live";
 import { Snow } from "./Snow";
@@ -70,6 +71,7 @@ function Built({ world }: { world: World }) {
       <Houses mats={mats} />
       <Infra mats={mats} />
       <Live world={world} />
+      <RealPins world={world} />
     </>
   );
 }
@@ -147,7 +149,7 @@ export function Street({ world = "baari" }: { world?: World }) {
   return (
     <Canvas
       data-world={world}
-      data-sim-min={frame?.simMin ?? ""}
+      data-sim-min={frame?.t ?? ""}
       shadows
       camera={{
         position: HERO_CAMERA.position.toArray(),

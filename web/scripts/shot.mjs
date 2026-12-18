@@ -3,10 +3,11 @@
 //
 //   npm run shot                 -> shots/hero.png (plan camera, t = 30, baari)
 //   npm run shots                -> the four lighting states (lane camera), see STATES
+//   npm run shots:engine         -> street12: uncontrolled trip and Baari peak (hero camera, TX card)
 //   SHOT_OUT=... SHOT_QUERY="cam=px,py,pz,tx,ty,tz&t=30&world=uncontrolled&bright" npm run shot
 //
 // Exits non-zero on any page error, a failed telemetry load, or an over-budget render.
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
@@ -26,10 +27,30 @@ const STATES = [
   { out: "shots/state-today-blackout.png", query: `${LANE_CAM}&t=1.3&world=uncontrolled&play`, waitForTrip: 2500 },
 ];
 
+/**
+ * Engine check on the 12-home street (public/mock/street12.json), hero camera, TX card open:
+ * uncontrolled at its trip, Baari at its peak load. Times come from the recording itself.
+ */
+async function engineJobs() {
+  const rec = JSON.parse(await readFile(resolve(root, "public/mock/street12.json"), "utf8"));
+  const trip = rec.events.find((e) => e.world === "uncontrolled" && e.type === "trip");
+  const baari = rec.telemetry.filter((f) => f.world === "baari");
+  const peak = baari.reduce((a, b) => (b.loadPct > a.loadPct ? b : a));
+  const baariTrips = rec.events.filter((e) => e.world === "baari" && e.type === "trip").length;
+  console.log(`street12: uncontrolled trip at ${trip?.simMin.toFixed(2)} min; baari peak ${peak.loadPct}% at ${peak.simMin} min, ${baariTrips} trips`);
+  return [
+    { out: "shots/engine-uncontrolled-trip.png", query: `t=${Math.max(0, trip.simMin - 0.5)}&world=uncontrolled&play&tripfx=0.1&txcard`, waitForTrip: 300 },
+    { out: "shots/engine-uncontrolled-after.png", query: `t=${trip.simMin + 1}&world=uncontrolled&txcard` },
+    { out: "shots/engine-baari-peak.png", query: `t=${peak.simMin}&world=baari&txcard` },
+  ];
+}
+
 const jobs =
   process.env.SHOT_SET === "states"
     ? STATES
-    : [{ out: process.env.SHOT_OUT ?? "shots/hero.png", query: process.env.SHOT_QUERY ?? "t=30" }];
+    : process.env.SHOT_SET === "engine"
+      ? await engineJobs()
+      : [{ out: process.env.SHOT_OUT ?? "shots/hero.png", query: process.env.SHOT_QUERY ?? "t=30" }];
 
 // Budget (docs/3d-plan.md): < 150 draw calls for the scene, < 150k triangles per street.
 // Post-processing adds full-screen passes (2 triangles each), counted separately below.
@@ -51,7 +72,7 @@ try {
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
-    await page.goto(`${url}?${job.query}`, { waitUntil: "load" });
+    await page.goto(`${url}?replay&${job.query}`, { waitUntil: "load" });
     await page.waitForSelector("body[data-street-ready='true'] canvas", { timeout: 30_000 });
     await page.waitForSelector("[data-testid='hud']:is([data-status='ready'], [data-status='error'])", { timeout: 30_000 });
     const hudStatus = await page.getAttribute("[data-testid='hud']", "data-status");
@@ -67,7 +88,8 @@ try {
       calls: Number(document.body.dataset.drawCalls),
       triangles: Number(document.body.dataset.triangles),
     }));
-    console.log(`${job.out}: ${info.calls} draw calls, ${info.triangles} triangles (all passes)`);
+    const trip = await page.evaluate(() => document.body.dataset.trip ?? null);
+    console.log(`${job.out}: ${info.calls} draw calls, ${info.triangles} triangles (all passes)${trip ? `, trip seen at t ${Number(trip).toFixed(2)}` : ""}`);
     if (!(info.calls <= BUDGET_CALLS)) errors.push(`over budget: ${info.calls} draw calls > ${BUDGET_CALLS}`);
     if (!(info.triangles <= BUDGET_TRIS)) errors.push(`over budget: ${info.triangles} triangles > ${BUDGET_TRIS}`);
     if (errors.length) throw new Error(`Page errors (${job.out}):\n${errors.join("\n")}`);
