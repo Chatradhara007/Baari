@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["infra/**", "sim/**", "lambdas/**", "statemachines/**"]
+    paths: ["infra/**", "sim/**", "lambdas/**", "statemachines/**", "web/**"]
 permissions:
   id-token: write
   contents: read
@@ -33,5 +33,16 @@ jobs:
       - name: sam deploy
         working-directory: infra
         run: sam deploy --config-env dev --no-fail-on-empty-changeset
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build and publish web
+        run: |
+          cd web && npm ci && npm run build
+          out() { aws cloudformation describe-stacks --stack-name baari-dev --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          aws s3 sync dist "s3://$(out WebBucketName)" --delete
+          aws cloudfront create-invalidation --distribution-id "$(out WebDistributionId)" --paths "/*"
       - name: Stack outputs
         run: aws cloudformation describe-stacks --stack-name baari-dev --query "Stacks[0].Outputs" --output table
