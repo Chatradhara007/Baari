@@ -58,6 +58,20 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: $default
+      # Cost guard for a public API: per-route throttles (HTTP API returns 429 above them).
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+      RouteSettings:
+        "POST /live/start":
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 2
+        "GET /runs/{runId}/report":
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 3
+        "POST /whatif":
+          ThrottlingRateLimit: 5
+          ThrottlingBurstLimit: 10
       CorsConfiguration:
         AllowOrigins: ["*"]
         AllowMethods: [GET, POST, OPTIONS]
@@ -288,6 +302,10 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - StepFunctionsExecutionPolicy: { StateMachineName: !GetAtt RestoreDTStateMachine.Name }
+        - Statement:
+            - Effect: Allow
+              Action: states:ListExecutions
+              Resource: !Ref RestoreDTStateMachine
       Events:
         Post:
           Type: HttpApi

@@ -230,3 +230,23 @@ def test_demo_grant_events_carry_turn_length_and_speed():
     assert grant["turnSimMin"] == Baari.max_on_min and grant["timeScale"] == 5.0
     status = [p for p in sent if "state" in p]
     assert status[-1]["timeScale"] == 5.0
+
+
+def test_start_is_capped_when_runs_are_going(monkeypatch):
+    class Fake:
+        def list_executions(self, **kw):
+            return {"executions": [{}] * live.MAX_RUNNING}
+
+        def start_execution(self, **kw):
+            raise AssertionError("must not start")
+
+    monkeypatch.setenv("TABLE_NAME", "t")
+    monkeypatch.setenv("RESTORE_SM_ARN", "arn")
+    monkeypatch.setattr(live, "_client", lambda name: Fake())
+    assert live.start({"body": "{}"})["statusCode"] == 429
+
+
+def test_get_run_rejects_malformed_ids(monkeypatch):
+    monkeypatch.setattr(live, "_client", lambda name: (_ for _ in ()).throw(AssertionError("no db call")))
+    for rid in ("", "../x", "r-XYZ", "r-0123456789"):
+        assert live.get_run({"pathParameters": {"runId": rid}})["statusCode"] == 404

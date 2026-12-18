@@ -14,6 +14,7 @@ import base64
 import json
 import logging
 import os
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -41,6 +42,9 @@ SCENARIOS = {
     "default": {"tempC": -3, "cutHours": 3},
     "srinagar-night": srinagar_night,
 }
+
+MAX_RUNNING = int(os.environ.get("MAX_RUNNING", "3"))  # cost guard: live runs at the same time
+RUN_ID = re.compile(r"^r-[0-9a-f]{8}$")
 
 Publish = Callable[[str, dict], None]
 
@@ -91,6 +95,9 @@ def start(event: dict, context: object = None) -> dict:
         req = build_request(json.loads(raw))
     except (ValueError, TypeError) as exc:
         return {"statusCode": 400, "headers": HEADERS, "body": json.dumps({"error": str(exc)})}
+    if os.environ.get("RESTORE_SM_ARN") and running_count() >= MAX_RUNNING:
+        return {"statusCode": 429, "headers": HEADERS,
+                "body": json.dumps({"error": f"{MAX_RUNNING} live runs are already going; try again in a few minutes"})}
     req["realHomes"] = load_real_homes(req["dtId"])
 
     _client("dynamodb").put_item(TableName=os.environ["TABLE_NAME"], Item={
@@ -154,6 +161,17 @@ def clock(requested: float, dt_s: float) -> tuple[int, int, float]:
     return tick_s, steps, steps * dt_s / tick_s
 
 
+def running_count() -> int:
+    """Live runs in progress. Fails open (0) so a Step Functions hiccup doesn't block the demo."""
+    try:
+        res = _client("stepfunctions").list_executions(
+            stateMachineArn=os.environ["RESTORE_SM_ARN"], statusFilter="RUNNING", maxResults=MAX_RUNNING + 1)
+        return len(res.get("executions", []))
+    except Exception:
+        log.exception("list_executions failed")
+        return 0
+
+
 def load_real_homes(dt_id: str) -> list[dict]:
     """Telegram homes that joined this DT (no chat IDs: those never leave DynamoDB)."""
     res = _client("dynamodb").query(
@@ -175,6 +193,8 @@ def load_real_homes(dt_id: str) -> list[dict]:
 
 def get_run(event: dict, context: object = None) -> dict:
     run_id = (event.get("pathParameters") or {}).get("runId", "")
+    if not RUN_ID.match(run_id):
+        return {"statusCode": 404, "headers": HEADERS, "body": json.dumps({"error": "run not found"})}
     res = _client("dynamodb").query(
         TableName=os.environ["TABLE_NAME"],
         KeyConditionExpression="PK = :pk",

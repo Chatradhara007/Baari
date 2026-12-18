@@ -1,6 +1,8 @@
 """Scenario definition and seeded generation of one simulated street (one DT and its homes)."""
 from __future__ import annotations
 
+import math
+
 from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
@@ -63,18 +65,39 @@ class Scenario:
 
     @staticmethod
     def from_api(body: dict) -> "Scenario":
+        """Parse API input. Raises ValueError on anything that isn't a finite number (NaN and
+        infinity would otherwise slip through np.clip and produce invalid JSON), a seed outside
+        0..2**32-1, or a heaterMix that isn't a list of three numbers."""
         base = Scenario()
+
+        def num(key: str, default: float) -> float:
+            v = body.get(key, default)
+            if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+                raise ValueError(f"{key} must be a number")
+            f = float(v)
+            if not math.isfinite(f):
+                raise ValueError(f"{key} must be a finite number")
+            return f
+
         mix = body.get("heaterMix", base.heater_mix)
+        if not isinstance(mix, (list, tuple)) or len(mix) != 3:
+            raise ValueError("heaterMix must be a list of three numbers")
+        mix_f = tuple(float(x) for x in mix)
+        if not all(math.isfinite(x) for x in mix_f):
+            raise ValueError("heaterMix must be finite numbers")
+        seed = num("seed", base.seed)
+        if seed != int(seed) or not 0 <= seed < 2**32:
+            raise ValueError("seed must be a whole number from 0 to 4294967295")
         return Scenario(
-            temp_c=float(body.get("tempC", base.temp_c)),
-            cut_hours=float(body.get("cutHours", base.cut_hours)),
-            adoption_pct=float(body.get("adoptionPct", base.adoption_pct)),
-            ignore_pct=float(body.get("ignorePct", base.ignore_pct)),
-            heater_mix=tuple(float(x) for x in mix)[:3] if len(mix) >= 3 else base.heater_mix,
-            homes=int(body.get("homes", base.homes)),
-            rated_kva=float(body.get("ratedKva", base.rated_kva)),
-            seed=int(body.get("seed", base.seed)),
-            horizon_min=float(body.get("horizonMin", base.horizon_min)),
+            temp_c=num("tempC", base.temp_c),
+            cut_hours=num("cutHours", base.cut_hours),
+            adoption_pct=num("adoptionPct", base.adoption_pct),
+            ignore_pct=num("ignorePct", base.ignore_pct),
+            heater_mix=mix_f,  # type: ignore[arg-type]
+            homes=int(num("homes", base.homes)),
+            rated_kva=num("ratedKva", base.rated_kva),
+            seed=int(seed),
+            horizon_min=num("horizonMin", base.horizon_min),
         ).clamped()
 
 
