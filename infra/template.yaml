@@ -69,6 +69,9 @@ Resources:
         "GET /runs/{runId}/report":
           ThrottlingRateLimit: 1
           ThrottlingBurstLimit: 3
+        "GET /validation":
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 4
         "POST /whatif":
           ThrottlingRateLimit: 5
           ThrottlingBurstLimit: 10
@@ -121,6 +124,25 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Path: /config
+            Method: GET
+
+  ValidationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-validation-${Stage}
+      Description: GET /validation - model checks and a cached sensitivity sweep
+      CodeUri: ../lambdas/validation/
+      Handler: validation.handler
+      MemorySize: 2048
+      Timeout: 60
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+      Events:
+        Get:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /validation
             Method: GET
 
   WebIdentityPool:

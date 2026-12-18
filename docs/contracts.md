@@ -219,6 +219,25 @@ Show `trips`, `overloadMin100` and `lossOfLifeMin` together: at 60% round robin 
 ```
 _Team note 17 Dec: `runs` is now opt-in (`?runs=1`); everything else unchanged._
 
+### `GET /validation`
+Model checks (run on every request) and a sensitivity sweep (cached under `modelVersion`, the hash of sim/'s source,
+so it is recomputed after any model change). Each check has `pass`: `true`, `false`, or `null` for a row that is
+shown but not scored (a known limit, with the reason in `reference`). Show `passed / total` and every row.
+```json
+{"source": "sim", "modelVersion": "22881e7edb65",
+ "validation": {"passed": 10, "total": 10, "elapsedMs": 400, "scenario": {},
+   "checks": [{"id": "tx-rated-hotspot", "group": "transformer|room|feeder|engine", "claim": "...",
+               "value": 98.0, "expected": "98 ± 0.5 °C", "pass": true, "reference": "IEC 60076-7:2018, ..."}],
+   "coldLoadPickup": [{"cutHours": 0.5, "restoreLoadPct": 157.0, "ratio": 1.96}]},
+ "sensitivity": {"seedsPerCell": 3, "temps": [-12, -8, -4, 0, 2], "cuts": [1, 2, 4, 6, 8], "adoptions": [30, 100],
+   "cached": true,
+   "cells": [{"adoptionPct": 30, "tempC": -12, "cutHours": 1,
+              "tripRate": {"uncontrolled": 1.0, "stagger": 1.0, "roundrobin": 1.0, "baari": 0.0},
+              "peakPct": {"uncontrolled": 160.1, "...": 0}}]}}
+```
+`sensitivity` is `null` (with `sensitivityError`) if the sweep failed; the checks still answer. Throttled to 2 requests/s.
+_Team note 18 Dec: new endpoint, additive._
+
 ## Telegram bot
 
 - `/join DT-07` -> buttons 16 / 18 / 20 C for `comfortLo`; creates `HOME#` with `source: "telegram"`.
@@ -232,3 +251,8 @@ _Team note 17 Dec: `runs` is now opt-in (`?runs=1`); everything else unchanged._
 - IoT policies scoped per thing. Cognito identity pool: guests may only subscribe to `baari/dt/+/telemetry`, `baari/dt/+/event`, `baari/run/+/status`.
 - Telegram webhook checks the `X-Telegram-Bot-Api-Secret-Token` header.
 - No personal data beyond the Telegram chat ID.
+- API inputs: numbers must be finite (NaN/infinity are a 400), `seed` is 0..4294967295, `heaterMix` is three numbers;
+  run ids must look like `r-` + 8 hex characters (anything else is a 404).
+- Cost guards: route throttles (live start 1/s, report 1/s, validation 2/s, whatif 5/s, others 10/s; 429 above them)
+  and at most 3 live runs at a time (`POST /live/start` returns 429 with a reason).
+  _Team note 18 Dec: 429 is new for `/live/start`; the web should show its `error` text._
