@@ -1,10 +1,10 @@
 /**
- * Transformer card (click the TX): load %, hot-spot °C, health, voltage, time to trip and a
- * load sparkline for the last 30 min. Values come from the frame and the recorded events.
- * Voltage is not in the telemetry contract, so it shows as not available.
+ * Transformer card (click the TX): load %, hot-spot °C, health, voltage, trip state and a
+ * load sparkline for the last 30 min. Values come from the adapted frame and the recorded
+ * events. Voltage is modelled by the engine (voltageSource "modelled"), never measured.
  */
 import { useTelemetry } from "../data/store";
-import { txHealth, txTrip } from "../data/insights";
+import { txHealth, txTripText } from "../data/insights";
 import type { World } from "../data/telemetry";
 import { muted, panel, POLICY_COLOR, TONE } from "./panel";
 import { useUi } from "./uiStore";
@@ -30,9 +30,9 @@ export function TxCard({ world }: { world: World }) {
   const { recording, t } = useTelemetry();
   const frame = useTelemetry((s) => s.frames[world] ?? null);
   if (!open || !recording) return null;
-  const trip = txTrip(recording, world, t);
-  const health = txHealth(frame, trip.tripped);
-  const series = (recording.frames[world] ?? []).filter((f) => f.simMin <= t && f.simMin > t - SPARK_MIN).map((f) => f.loadPct);
+  const health = txHealth(frame);
+  const tripText = txTripText(recording, world, frame, t);
+  const series = (recording.frames[world] ?? []).filter((f) => f.t <= t && f.t > t - SPARK_MIN).map((f) => f.loadPct);
   const max = Math.max(150, ...series);
   const row = (k: string, v: React.ReactNode) => (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
@@ -60,8 +60,17 @@ export function TxCard({ world }: { world: World }) {
       {row("hot-spot", frame ? `${frame.hotSpotC.toFixed(1)} °C` : "—")}
       {row("top oil", frame ? `${frame.topOilC.toFixed(1)} °C` : "—")}
       {row("health", <span style={{ color: TONE[health.tone] }}>● {health.label}</span>)}
-      {row("voltage", <span style={muted}>n/a · not in telemetry</span>)}
-      {row("time to trip", trip.tripped ? <span style={{ color: TONE.bad }}>{trip.text}</span> : trip.text)}
+      {row(
+        "voltage",
+        frame?.voltageV != null ? (
+          <span>
+            {frame.voltageV.toFixed(1)} V <span style={muted}>/ {frame.ratedV.toFixed(0)} · {frame.voltageSource}</span>
+          </span>
+        ) : (
+          <span style={muted}>— · {frame ? "no power" : "no telemetry"}</span>
+        ),
+      )}
+      {row("trip", frame?.tripped ? <span style={{ color: TONE.bad }}>{tripText}</span> : tripText)}
       <Sparkline values={series} max={max} />
       <div style={muted}>load, last {SPARK_MIN} min · dashed 100 %</div>
     </div>

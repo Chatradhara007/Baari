@@ -7,6 +7,7 @@ the output: run this again instead.
 
     python web/scripts/mock_live.py                 # writes live.json and index.json
     python web/scripts/mock_live.py --name cold --tempC -10 --cutHours 6
+    npm run mock -- --name street12 --homes 12 --ratedKva 15 --worlds uncontrolled,stagger,roundrobin,baari
 
 Output is deterministic: runId comes from the name and `ts` from the simulated clock.
 """
@@ -58,7 +59,7 @@ def main() -> int:
     ap.add_argument("--worlds", default="uncontrolled,baari")
     # 60x: one telemetry frame per simulated minute keeps the file small.
     ap.add_argument("--timeScale", type=float, default=60.0)
-    for key in ("tempC", "cutHours", "adoptionPct", "ignorePct", "seed", "homes"):
+    for key in ("tempC", "cutHours", "adoptionPct", "ignorePct", "seed", "homes", "ratedKva"):
         ap.add_argument(f"--{key}", type=float)
     args = ap.parse_args()
     overrides = {k: v for k, v in vars(args).items()

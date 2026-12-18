@@ -14,8 +14,14 @@ export interface HomeState {
   id: string;
   tIn: number;
   heaterOn: boolean;
-  /** The engine sends null for policies that do not grant turns (e.g. uncontrolled). */
+  /** Thermostat is calling for heat. */
+  want: boolean;
+  /** Modelled voltage at this home (null while the power is out). */
+  voltV: number | null;
+  /** null for policies that never hand out turns (uncontrolled, stagger, roundrobin). */
   granted: boolean | null;
+  /** Place in Baari's waiting line, 1 = next; null when not waiting and outside Baari. */
+  queuePos: number | null;
   source: Source | "telegram";
 }
 
@@ -33,6 +39,10 @@ export interface TelemetryFrame {
   topOilC: number;
   hotSpotC: number;
   powerOn: boolean;
+  /** Modelled LV voltage at the transformer (null while the power is out). Never a measurement. */
+  voltageV: number | null;
+  ratedV: number;
+  voltageSource: "modelled";
   homes: HomeState[];
 }
 
@@ -87,7 +97,10 @@ export function isHomeState(v: unknown): v is HomeState {
     isStr(v.id) &&
     isNum(v.tIn) &&
     isBool(v.heaterOn) &&
+    isBool(v.want) &&
+    (v.voltV === null || isNum(v.voltV)) &&
     (v.granted === null || isBool(v.granted)) &&
+    (v.queuePos === null || isNum(v.queuePos)) &&
     (isSource(v.source) || v.source === "telegram")
   );
 }
@@ -109,6 +122,9 @@ export function isTelemetryFrame(v: unknown): v is TelemetryFrame {
     isNum(v.topOilC) &&
     isNum(v.hotSpotC) &&
     isBool(v.powerOn) &&
+    (v.voltageV === null || isNum(v.voltageV)) &&
+    isNum(v.ratedV) &&
+    v.voltageSource === "modelled" &&
     Array.isArray(v.homes) &&
     v.homes.every(isHomeState)
   );
@@ -176,20 +192,6 @@ export function frameAt(frames: readonly TelemetryFrame[] | undefined, t: number
   }
   return frames[lo];
 }
-
-export const homesOn = (f: TelemetryFrame | null): number =>
-  f ? f.homes.reduce((n, h) => n + (h.heaterOn ? 1 : 0), 0) : 0;
-
-/** Lowest comfort-band edge a home can choose (contract: comfortLo is 16-20 C). */
-export const LOWEST_COMFORT_C = 16;
-
-/**
- * Waiting for a turn: the world grants turns (granted is not null), this home has no grant,
- * its heater is off, power is on, and it is below every possible comfort band, so it
- * certainly wants heat. Uses contract fields only (the frame has no explicit queue field).
- */
-export const isQueued = (f: TelemetryFrame, h: HomeState): boolean =>
-  f.powerOn && h.granted === false && !h.heaterOn && h.tIn < LOWEST_COMFORT_C;
 
 /** First event at or after simMin t that matches, or null. */
 export function nextEvent(events: readonly SimEvent[] | undefined, t: number, match: (e: SimEvent) => boolean): SimEvent | null {

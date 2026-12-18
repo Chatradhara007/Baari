@@ -30,6 +30,9 @@ export function ViewBar() {
       <button style={btn(false)} onClick={capture} title="Save the current view as PNG (stamped SIMULATED)">
         Capture PNG
       </button>
+      <a href="#evidence" style={{ ...btn(false), textDecoration: "none" }} data-testid="evidence-link">
+        Evidence
+      </a>
     </div>
   );
 }
