@@ -58,6 +58,23 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: $default
+      # Cost guard for a public API: per-route throttles (HTTP API returns 429 above them).
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+      RouteSettings:
+        "POST /live/start":
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 2
+        "GET /runs/{runId}/report":
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 3
+        "GET /validation":
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 4
+        "POST /whatif":
+          ThrottlingRateLimit: 5
+          ThrottlingBurstLimit: 10
       CorsConfiguration:
         AllowOrigins: ["*"]
         AllowMethods: [GET, POST, OPTIONS]
@@ -107,6 +124,25 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Path: /config
+            Method: GET
+
+  ValidationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub baari-validation-${Stage}
+      Description: GET /validation - model checks and a cached sensitivity sweep
+      CodeUri: ../lambdas/validation/
+      Handler: validation.handler
+      MemorySize: 2048
+      Timeout: 60
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+      Events:
+        Get:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /validation
             Method: GET
 
   WebIdentityPool:
@@ -288,6 +324,10 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - StepFunctionsExecutionPolicy: { StateMachineName: !GetAtt RestoreDTStateMachine.Name }
+        - Statement:
+            - Effect: Allow
+              Action: states:ListExecutions
+              Resource: !Ref RestoreDTStateMachine
       Events:
         Post:
           Type: HttpApi

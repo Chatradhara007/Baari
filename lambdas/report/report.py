@@ -119,6 +119,8 @@ def unsupported_numbers(text: str, f: dict) -> set[str]:
 
 def handler(event: dict, context: object = None) -> dict:
     run_id = (event.get("pathParameters") or {}).get("runId", "")
+    if not re.match(r"^r-[0-9a-f]{8}$", run_id):
+        return {"statusCode": 404, "headers": HEADERS, "body": json.dumps({"error": "run not finished or not found"})}
     table = os.environ["TABLE_NAME"]
     items = _ddb().query(TableName=table, KeyConditionExpression="PK = :pk",
                          ExpressionAttributeValues={":pk": {"S": f"RUN#{run_id}"}}).get("Items", [])

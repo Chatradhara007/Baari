@@ -9,6 +9,7 @@ import { API_BASE, getEvidence, type Evidence as EvidenceData, type EvidenceTabl
 import { WORLDS, type World } from "../data/telemetry";
 import { muted, panel, POLICY_COLOR, swatch } from "./panel";
 import { fmt, PolicyBars } from "./PolicyBars";
+import { Validation } from "./Validation";
 
 /** The adoption level shown first. */
 export const LEAD_ADOPTION = "30";
@@ -48,6 +49,7 @@ export function Evidence() {
         </div>
       )}
       {status.kind === "ready" && <Study ev={status.ev} />}
+      <Validation />
     </main>
   );
 }
@@ -70,6 +72,8 @@ function Study({ ev }: { ev: EvidenceData }) {
       <p style={{ maxWidth: 720 }}>
         Trips, time above rating and loss of life are shown together: one number alone can hide a cost. Each value is the
         mean over the evenings at that adoption level (share of homes that follow the plan); p05–p95 under it.
+        "Lowest" for time above rating and loss of life is only given to policies that trip on at most{" "}
+        {MAX_TRIPS_FOR_BEST * 100} % of evenings: a tripped street goes dark, which is not safer.
       </p>
 
       {lead ? (
@@ -114,9 +118,14 @@ function Study({ ev }: { ev: EvidenceData }) {
 
 const worldsIn = (t: EvidenceTable): World[] => WORLDS.filter((w) => t[w]);
 
+const MAX_TRIPS_FOR_BEST = 0.05;
+
 /** Policies with the lowest mean of a metric; ties all count. Empty when every policy is equal. */
 function lowest(t: EvidenceTable, metric: MetricKey): Set<World> {
-  const vals = worldsIn(t).map((w) => [w, t[w][metric]?.mean] as const).filter((x): x is readonly [World, number] => typeof x[1] === "number");
+  // A tripped street is dark, which lowers its time above rating without being safe: compare the
+  // other metrics only among policies that trip on at most MAX_TRIPS_FOR_BEST of evenings.
+  const eligible = metric === "trips" ? worldsIn(t) : worldsIn(t).filter((w) => (t[w].trips?.mean ?? 1) <= MAX_TRIPS_FOR_BEST);
+  const vals = eligible.map((w) => [w, t[w][metric]?.mean] as const).filter((x): x is readonly [World, number] => typeof x[1] === "number");
   if (vals.length === 0 || vals.every(([, v]) => v === vals[0][1])) return new Set();
   const min = Math.min(...vals.map(([, v]) => v));
   return new Set(vals.filter(([, v]) => v === min).map(([w]) => w));

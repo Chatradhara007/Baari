@@ -205,3 +205,15 @@ def test_frames_carry_modelled_voltage():
     again = Evening(street, sc, "uncontrolled")
     again.run(max_steps=6)
     assert again.frame()["homes"] == loaded["homes"]
+
+
+def test_from_api_rejects_bad_numbers():
+    import pytest
+    from sim.feeder import Scenario
+
+    for bad in ({"tempC": float("nan")}, {"tempC": "inf"}, {"seed": -1}, {"seed": 2**40},
+                {"seed": 1.5}, {"homes": True}, {"heaterMix": 5}, {"heaterMix": [1, 2]},
+                {"ratedKva": None}):
+        with pytest.raises(ValueError):
+            Scenario.from_api(bad)
+    assert Scenario.from_api({"seed": "9", "tempC": -5}).seed == 9

@@ -216,3 +216,66 @@ export function parseEvidence(raw: unknown): Evidence {
 }
 
 export const getEvidence = async (): Promise<Evidence> => parseEvidence(await call("/evidence", { method: "GET" }, 20_000));
+
+/** GET /validation (docs/contracts.md): model checks and the sensitivity sweep. */
+export interface ValidationCheck {
+  id: string;
+  group: string;
+  claim: string;
+  value: unknown;
+  expected: string;
+  pass: boolean | null;
+  reference: string;
+}
+export interface SensitivityCell {
+  adoptionPct: number;
+  homes: number;
+  tripRate: Record<string, number>;
+  peakPct: Record<string, number>;
+}
+export interface Validation {
+  source: Source;
+  modelVersion: string;
+  passed: number;
+  total: number;
+  checks: ValidationCheck[];
+  coldLoadPickup: { cutHours: number; restoreLoadPct: number; ratio: number }[];
+  sensitivity: { seedsPerCell: number; homes: number[]; adoptions: number[]; ratedKva: number; cells: SensitivityCell[] } | null;
+}
+
+export function parseValidation(raw: unknown): Validation {
+  if (!isObj(raw) || (raw.source !== "sim" && raw.source !== "real")) throw new Error("/validation has no valid source field");
+  const v = raw.validation;
+  if (!isObj(v) || !Array.isArray(v.checks) || !isNum(v.passed) || !isNum(v.total)) throw new Error("/validation has no checks");
+  const checks = v.checks.filter(isObj).map((c) => ({
+    id: String(c.id),
+    group: String(c.group),
+    claim: String(c.claim),
+    value: c.value,
+    expected: String(c.expected),
+    pass: c.pass === true ? true : c.pass === false ? false : null,
+    reference: String(c.reference),
+  }));
+  const s = raw.sensitivity;
+  const sensitivity =
+    isObj(s) && Array.isArray(s.cells) && Array.isArray(s.homes) && Array.isArray(s.adoptions)
+      ? {
+          seedsPerCell: Number(s.seedsPerCell),
+          homes: s.homes.map(Number),
+          adoptions: s.adoptions.map(Number),
+          ratedKva: Number(s.ratedKva),
+          cells: s.cells.filter(isObj) as unknown as SensitivityCell[],
+        }
+      : null;
+  return {
+    source: raw.source,
+    modelVersion: String(raw.modelVersion),
+    passed: v.passed,
+    total: v.total,
+    checks,
+    coldLoadPickup: Array.isArray(v.coldLoadPickup) ? (v.coldLoadPickup.filter(isObj) as unknown as Validation["coldLoadPickup"]) : [],
+    sensitivity,
+  };
+}
+
+export const getValidation = async (): Promise<Validation> => parseValidation(await call("/validation", { method: "GET" }, 60_000));
