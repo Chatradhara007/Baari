@@ -38,5 +38,5 @@ def test_every_scored_check_passes_and_info_rows_are_unscored():
 
 def test_sensitivity_shape_small():
     s = sv.sensitivity(seeds=1)
-    assert len(s["cells"]) == len(sv.TEMPS_C) * len(sv.CUTS_H) * len(sv.ADOPTIONS)
+    assert len(s["cells"]) == len(sv.HOMES) * len(sv.ADOPTIONS)
     assert set(s["cells"][0]["tripRate"]) == {"uncontrolled", "stagger", "roundrobin", "baari"}

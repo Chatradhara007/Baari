@@ -229,9 +229,9 @@ shown but not scored (a known limit, with the reason in `reference`). Show `pass
    "checks": [{"id": "tx-rated-hotspot", "group": "transformer|room|feeder|engine", "claim": "...",
                "value": 98.0, "expected": "98 ± 0.5 °C", "pass": true, "reference": "IEC 60076-7:2018, ..."}],
    "coldLoadPickup": [{"cutHours": 0.5, "restoreLoadPct": 157.0, "ratio": 1.96}]},
- "sensitivity": {"seedsPerCell": 3, "temps": [-12, -8, -4, 0, 2], "cuts": [1, 2, 4, 6, 8], "adoptions": [30, 100],
+ "sensitivity": {"seedsPerCell": 3, "homes": [50, 65, 80, 95, 110], "adoptions": [0, 30, 60, 100], "ratedKva": 100,
    "cached": true,
-   "cells": [{"adoptionPct": 30, "tempC": -12, "cutHours": 1,
+   "cells": [{"adoptionPct": 30, "homes": 80,
               "tripRate": {"uncontrolled": 1.0, "stagger": 1.0, "roundrobin": 1.0, "baari": 0.0},
               "peakPct": {"uncontrolled": 160.1, "...": 0}}]}}
 ```

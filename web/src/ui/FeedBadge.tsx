@@ -13,7 +13,7 @@ export function FeedBadge() {
     <div
       data-testid="feed"
       data-mode={mode}
-      style={{ ...panel, position: "fixed", top: 8, left: "50%", transform: "translateX(-50%)", display: "flex", gap: 10, alignItems: "center", padding: "5px 10px" }}
+      style={{ ...panel, position: "fixed", bottom: 8, left: "50%", transform: "translateX(-50%)", display: "flex", gap: 10, alignItems: "center", padding: "5px 10px" }}
     >
       {mode === "connecting" && <span>Connecting to live…</span>}
       {mode === "live" && (

@@ -1,4 +1,4 @@
-"""GET /validation: model checks plus a temperature x cut-length sensitivity sweep (see docs/contracts.md).
+"""GET /validation: model checks plus a homes x adoption sensitivity sweep (see docs/contracts.md).
 
 The checks run on every request (under a second). The sweep takes several seconds, so it is cached in
 DynamoDB under the hash of the sim/ source (`VALIDATION#{modelVersion}`): it is recomputed the first

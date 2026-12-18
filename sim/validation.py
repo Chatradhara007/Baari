@@ -8,8 +8,8 @@
   PNNL, IEEE Trans. Power Systems 31(5), 2016) and grows with outage length;
 - engine: same seed, same result.
 
-`sensitivity()` sweeps outdoor temperature x cut length at two adoption levels and returns the
-trip rate and peak load per policy, so the evidence shows where Baari helps and where it can't.
+`sensitivity()` sweeps homes per transformer x adoption and returns the trip rate and peak load per
+policy, so the evidence shows where Baari helps and where it can't.
 Every value is simulated (`source: "sim"`).
 """
 from __future__ import annotations
@@ -167,34 +167,35 @@ def validate(sc: Scenario | None = None) -> dict:
     }
 
 
-TEMPS_C = (-12.0, -8.0, -4.0, 0.0, 2.0)
-CUTS_H = (1.0, 2.0, 4.0, 6.0, 8.0)
-ADOPTIONS = (30.0, 100.0)
+HOMES = (50, 65, 80, 95, 110)
+ADOPTIONS = (0.0, 30.0, 60.0, 100.0)
 
 
 def sensitivity(seeds: int = 3, base: Scenario | None = None) -> dict:
-    """Trip rate and mean peak per policy on a temperature x cut-length grid, `seeds` evenings per cell."""
+    """Trip rate and mean peak per policy on a homes-per-transformer x adoption grid, `seeds` evenings
+    per cell. Load density decides whether a street trips: in this model heaters have no thermostat
+    and all come back on at restoration, so outdoor temperature and cut length change comfort
+    (degree-minutes) far more than they change trips. The grid shows how much load each policy holds."""
     base = base or Scenario()
     t0 = time.perf_counter()
     cells = []
     for adoption in ADOPTIONS:
-        for temp in TEMPS_C:
-            for cut in CUTS_H:
-                agg = {p: {"trips": 0, "peak": 0.0} for p in POLICY_NAMES}
-                for k in range(seeds):
-                    s = replace(base, temp_c=temp, cut_hours=cut, adoption_pct=adoption, seed=base.seed + 1000 * k)
-                    for p, r in run_evening(s)["policies"].items():
-                        agg[p]["trips"] += int(r["metrics"]["trips"] > 0)
-                        agg[p]["peak"] += r["metrics"]["peakPct"]
-                cells.append({
-                    "adoptionPct": adoption, "tempC": temp, "cutHours": cut,
-                    "tripRate": {p: round(v["trips"] / seeds, 3) for p, v in agg.items()},
-                    "peakPct": {p: round(v["peak"] / seeds, 1) for p, v in agg.items()},
-                })
+        for homes in HOMES:
+            agg = {p: {"trips": 0, "peak": 0.0} for p in POLICY_NAMES}
+            for k in range(seeds):
+                s = replace(base, homes=homes, adoption_pct=adoption, seed=base.seed + 1000 * k)
+                for p, r in run_evening(s)["policies"].items():
+                    agg[p]["trips"] += int(r["metrics"]["trips"] > 0)
+                    agg[p]["peak"] += r["metrics"]["peakPct"]
+            cells.append({
+                "adoptionPct": adoption, "homes": homes,
+                "tripRate": {p: round(v["trips"] / seeds, 3) for p, v in agg.items()},
+                "peakPct": {p: round(v["peak"] / seeds, 1) for p, v in agg.items()},
+            })
     return {
         "source": "sim",
         "seedsPerCell": seeds,
-        "temps": list(TEMPS_C), "cuts": list(CUTS_H), "adoptions": list(ADOPTIONS),
+        "homes": list(HOMES), "adoptions": list(ADOPTIONS), "ratedKva": base.rated_kva,
         "base": base.to_api(),
         "cells": cells,
         "elapsedMs": round((time.perf_counter() - t0) * 1000),
