@@ -3,6 +3,7 @@
     python -m sim.cli whatif [--tempC -5 --cutHours 4 ...]   # prints a /whatif response
     python -m sim.cli summary                                 # prints a metrics table
     python -m sim.cli whatif --scenario srinagar-night         # named scenario (sim/scenarios.py)
+    python -m sim.cli restore [--adoptionPct 30 ...]          # restore check: all at once vs Baari
 """
 from __future__ import annotations
 
@@ -34,6 +35,14 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     cmd = argv.pop(0) if argv else "summary"
     sc, meta = _scenario(argv)
+    if cmd == "restore":
+        from .restore import check
+
+        r = {**check(sc), **meta}
+        print(f"simulated restore check {r['scenario']}  ({r['elapsedMs']} ms)")
+        print(f"verdict: {r['verdict']}")
+        print(r["summary"])
+        return 0
     res = {**run_evening(sc), **meta}
     if cmd == "whatif":
         json.dump(res, sys.stdout, separators=(",", ":"))

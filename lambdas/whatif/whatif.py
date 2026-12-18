@@ -1,4 +1,5 @@
 """POST /whatif: run all four policies on one simulated evening (see docs/contracts.md).
+POST /restore-check (same function): if the lineman restores now, all at once vs with Baari.
 
 A body with `"scenario": "srinagar-night"` uses that named scenario's fixed inputs and adds
 `scenarioName`, `provenance` and `weather` to the response (see sim/scenarios.py).
@@ -12,6 +13,7 @@ import logging
 
 from sim.engine import run_evening
 from sim.feeder import Scenario
+from sim.restore import check as restore_check
 from sim.scenarios import apply as apply_named
 
 log = logging.getLogger()
@@ -31,6 +33,12 @@ def handler(event: dict, context: object = None) -> dict:
         sc = Scenario.from_api(body)
     except (ValueError, TypeError) as exc:
         return {"statusCode": 400, "headers": HEADERS, "body": json.dumps({"error": str(exc)})}
+
+    if event.get("routeKey") == "POST /restore-check":
+        res = {**restore_check(sc), **meta}
+        log.info(json.dumps({"msg": "restore-check", "scenarioName": meta.get("scenarioName"),
+                             "scenario": res["scenario"], "elapsedMs": res["elapsedMs"], "verdict": res["verdict"]}))
+        return {"statusCode": 200, "headers": HEADERS, "body": json.dumps(res, separators=(",", ":"))}
 
     res = {**run_evening(sc), **meta}
     log.info(json.dumps({
