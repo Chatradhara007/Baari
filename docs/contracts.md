@@ -67,7 +67,7 @@ _Team note 17 Dec (later): added `voltageV`, `ratedV`, `voltageSource`, and `vol
 `baari/dt/{dtId}/event`
 ```json
 {"ts": "...", "runId": "r-8f2c", "world": "baari", "simMin": 12.0,
- "type": "power_cut" | "power_restored" | "trip" | "grant" | "revoke" | "served",
+ "type": "restore_soon" | "power_cut" | "power_restored" | "trip" | "grant" | "revoke" | "served",
  "homeId": "h042", "reason": "granted: 6.2 C, deficit 11.8 C, waited 4 min",
  "loadKva": 81.0, "hotSpotC": 35.2}
 ```
@@ -139,12 +139,43 @@ Response:
 {"peakPct": 0, "overloadMin100": 0, "overloadMin150": 0, "trips": 0, "firstTripMin": null,
  "peakHotSpotC": 0, "lossOfLifeMin": 0,
  "minIndoorC": 0, "degreeMinBelowComfort": 0, "worstHomeDegreeMin": 0,
- "lastHomeWarmMin": null, "maxWaitMin": 0, "homesNeverWarm": 0}
+ "lastHomeWarmMin": null, "maxWaitMin": 0, "homesNeverWarm": 0,
+ "darkHomeMin": 0, "heatDeliveredKwh": 0, "homesNeverHeated": 0}
 ```
 - `lastHomeWarmMin` and `firstTripMin` are `null` when it never happens inside the horizon.
+- `darkHomeMin`: home-minutes without power after restoration (every home, from a trip until reclose or the
+  horizon). This is what a trip costs; without it a policy that trips at minute 2 looks good on waits and ageing.
+- `heatDeliveredKwh`: heat delivered to homes over the horizon, the service the evening is for.
+- `homesNeverHeated`: homes that were cold all evening and never got heat. Non-zero for Baari at partial
+  adoption: homes that don't follow turns use the headroom, so some cooperating homes wait the whole window.
+  Show it; don't hide it.
+_Team note 18 Dec: added `darkHomeMin`, `heatDeliveredKwh`, `homesNeverHeated` to `metrics` (whatif, runs,
+evidence tables); additive only._
+
+### `POST /restore-check`
+The lineman's question before closing the switch: what happens if power returns now, all at once vs with Baari.
+Request: the same fields as `/whatif` (named `scenario` too). Response (`source: "sim"`, ~60 ms):
+```json
+{"source": "sim", "scenario": {...}, "elapsedMs": 60,
+ "verdict": "trip_unless_staged" | "safe" | "trips_anyway",
+ "allAtOnce": {"trips": 1, "firstTripMin": 1.83, "peakPct": 0, "overloadMin100": 0, "darkHomeMin": 0,
+               "heatDeliveredKwh": 0, "maxWaitMin": 0, "homesNeverHeated": 0},
+ "withBaari": {"...same keys": 0},
+ "summary": "All at once: load reaches ...% and the transformer trips at minute ...; With Baari: ..."}
+```
+- `verdict`: `trip_unless_staged` (all at once trips, Baari doesn't), `safe` (neither trips), `trips_anyway`
+  (Baari trips too: restore in sections).
+- Every number in `summary` is one of the returned values. It says when Baari runs above rating or leaves homes without a turn.
+_Team note 18 Dec: added `POST /restore-check`; additive only._
 - `lossOfLifeMin`: IEC 60076-7 equivalent ageing minutes over the horizon.
 
 ### `POST /live/start`
+Optional `leadSeconds` (0 to 120, default 0): real seconds between the start and power returning. During it the
+run publishes status `"cut"` with `restoresInS`, and a `restore_soon` event for each real (Telegram) home
+(`source: "real"`, `world: "baari"`, `homeId`, `leadSeconds`, `timeScale`), which the bot turns into "power returns in
+about 30 real seconds; don't switch on yet". The `demo` preset sets `leadSeconds` 30. Default runs are unchanged.
+_Team note 18 Dec: added `leadSeconds`, status `restoresInS`, event type `restore_soon`; additive only._
+
 ```json
 {"scenario": "2024-12-03-pulwama", "timeScale": 40, "worlds": ["uncontrolled", "baari"]}
 ```
@@ -241,6 +272,8 @@ _Team note 18 Dec: new endpoint, additive._
 ## Telegram bot
 
 - `/join DT-07` -> buttons 16 / 18 / 20 C for `comfortLo`; creates `HOME#` with `source: "telegram"`.
+- Before power returns (runs with `leadSeconds`): "Power returns in about 30 real seconds. Please don't switch your
+  heater on yet: wait here for your turn", plus a Hindi voice note.
 - On grant: "Your turn: switch your heater on now. At this demo's speed (5x) a turn lasts about 4 real minutes
   (20 simulated min)", from the event's `turnSimMin` and `timeScale` (seconds under 90 s; no time claim if either is
   missing), with buttons [Switched on] [Not needed]; Polly Hindi voice note attached.
