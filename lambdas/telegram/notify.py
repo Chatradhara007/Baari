@@ -3,6 +3,7 @@
 Rule SQL: SELECT *, topic(3) AS dtId FROM 'baari/dt/+/event'
           WHERE source = 'real' AND world = 'baari'
 A grant gets a text with [Switched on] [Not needed] buttons plus a Hindi voice note (Polly).
+`restore_soon` (before a run with a lead time) asks the home to wait for its turn, with a voice note too.
 """
 from __future__ import annotations
 
@@ -52,7 +53,7 @@ _voice_cache: dict[str, bytes] = {}
 
 def handler(event: dict, context: object = None) -> dict:
     kind, home_id, dt = event.get("type"), event.get("homeId"), event.get("dtId", "DT-07")
-    if kind not in ("grant", "revoke", "served") or not home_id:
+    if kind not in ("restore_soon", "grant", "revoke", "served") or not home_id:
         return {"sent": False}
     key = {"PK": {"S": f"DT#{dt}"}, "SK": {"S": f"HOME#{home_id}"}}
     home = deps.ddb.get_item(TableName=os.environ["TABLE_NAME"], Key=key).get("Item")
@@ -61,7 +62,11 @@ def handler(event: dict, context: object = None) -> dict:
     chat_id = home["chatId"]["S"]
     reason = event.get("reason", "")
 
-    if kind == "grant":
+    if kind == "restore_soon":
+        text, status = msg.restore_soon(event), "power returning, wait for your turn / बारी का इंतज़ार"
+        deps.tg.call("sendMessage", {"chat_id": chat_id, "text": text})
+        deps.tg.send_voice(chat_id, _voice(msg.RESTORE_SOON_VOICE_HI))
+    elif kind == "grant":
         text, status = msg.grant(reason, event), "your turn now / आपकी बारी"
         buttons = {"inline_keyboard": [[{"text": "Switched on ✅", "callback_data": "ack:on"},
                                         {"text": "Not needed", "callback_data": "ack:no"}]]}

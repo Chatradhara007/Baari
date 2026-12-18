@@ -1,7 +1,32 @@
 {
   "Comment": "RestoreDT: one live, simulated restoration evening. Step Functions is the clock; each Tick advances every world by stepsPerTick simulation steps and publishes telemetry to IoT Core.",
-  "StartAt": "Init",
+  "StartAt": "Lead",
   "States": {
+    "Lead": {
+      "Type": "Choice",
+      "Comment": "Optional real-time lead before power returns, so phones are warned first (leadSeconds, set by /live/start).",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.leadSeconds",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.leadSeconds",
+              "NumericGreaterThan": 0
+            }
+          ],
+          "Next": "LeadWait"
+        }
+      ],
+      "Default": "Init"
+    },
+    "LeadWait": {
+      "Type": "Wait",
+      "SecondsPath": "$.leadSeconds",
+      "Next": "Init"
+    },
     "Init": {
       "Type": "Task",
       "Resource": "arn:aws:states:::lambda:invoke",

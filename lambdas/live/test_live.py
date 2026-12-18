@@ -250,3 +250,50 @@ def test_get_run_rejects_malformed_ids(monkeypatch):
     monkeypatch.setattr(live, "_client", lambda name: (_ for _ in ()).throw(AssertionError("no db call")))
     for rid in ("", "../x", "r-XYZ", "r-0123456789"):
         assert live.get_run({"pathParameters": {"runId": rid}})["statusCode"] == 404
+
+
+def test_demo_warns_real_homes_before_power_returns(monkeypatch):
+    started = {}
+
+    class Fake:
+        def put_item(self, **kw):
+            pass
+
+        def query(self, **kw):
+            return {"Items": [{"SK": {"S": "HOME#tg-1"}, "source": {"S": "telegram"}, "comfortLo": {"N": "18"},
+                               "joinedAt": {"S": "2026-12-18T10:00:00Z"}},
+                              {"SK": {"S": "HOME#h001"}, "source": {"S": "sim"}}]}
+
+        def start_execution(self, **kw):
+            started.update(json.loads(kw["input"]))
+
+    monkeypatch.setenv("TABLE_NAME", "t")
+    monkeypatch.setenv("RESTORE_SM_ARN", "arn")
+    monkeypatch.setattr(live, "running_count", lambda: 0)
+    monkeypatch.setattr(live, "_client", lambda name: Fake())
+    sent = []
+    res = live.start({"body": json.dumps({"preset": "demo"})}, publish=lambda t, p: sent.append((t, p)))
+    assert res["statusCode"] == 202 and started["leadSeconds"] == 30
+    status = [p for t, p in sent if t.endswith("/status")]
+    assert status == [{**status[0], "state": "cut", "restoresInS": 30}]
+    warn = [p for t, p in sent if t.endswith("/event")]
+    assert [(p["homeId"], p["type"], p["source"], p["world"]) for p in warn] == [("tg-1", "restore_soon", "real", "baari")]
+    assert warn[0]["leadSeconds"] == 30 and warn[0]["timeScale"] == 5.0
+
+
+def test_default_has_no_lead_and_sends_nothing_early():
+    req = live.build_request({})
+    assert req["leadSeconds"] == 0 and live.warnings({**req, "realHomes": [{"homeId": "tg-1"}]}) == []
+    for bad in (-1, 121, float("nan")):
+        with pytest.raises(ValueError):
+            live.build_request({"leadSeconds": bad})
+
+
+def test_state_machine_waits_the_lead_before_init():
+    from pathlib import Path
+
+    asl = json.loads((Path(__file__).parents[2] / "statemachines" / "restore_dt.asl.json").read_text())
+    assert asl["StartAt"] == "Lead"
+    lead = asl["States"]["Lead"]
+    assert lead["Default"] == "Init" and lead["Choices"][0]["Next"] == "LeadWait"
+    assert asl["States"]["LeadWait"] == {"Type": "Wait", "SecondsPath": "$.leadSeconds", "Next": "Init"}

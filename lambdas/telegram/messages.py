@@ -22,18 +22,35 @@ def joined(home_id: str, dt_label: str, lo: int) -> str:
             "/cold if someone at home is too cold; /leave to stop.")
 
 
+def real_time(real_s: float) -> tuple[str, str]:
+    """A real-time duration as "about N real seconds/minutes", in English and Hindi."""
+    if real_s < 90:
+        secs = max(10, round(real_s / 10) * 10)
+        return f"about {secs} real seconds", f"लगभग {secs} सेकंड"
+    mins = round(real_s / 60)
+    return f"about {mins} real minute{'s' if mins != 1 else ''}", f"लगभग {mins} मिनट"
+
+
 def turn_length(event: dict) -> tuple[str, str] | None:
     """How long a turn lasts in real time at this run's speed, in English and Hindi, or None if the
     event doesn't say. `turnSimMin` comes from the Baari policy, `timeScale` from the live run."""
     sim_min, scale = event.get("turnSimMin"), event.get("timeScale")
     if not sim_min or not scale:
         return None
-    real_s = float(sim_min) * 60.0 / float(scale)
-    if real_s < 90:
-        secs = max(10, round(real_s / 10) * 10)
-        return f"about {secs} real seconds", f"लगभग {secs} सेकंड"
-    mins = round(real_s / 60)
-    return f"about {mins} real minute{'s' if mins != 1 else ''}", f"लगभग {mins} मिनट"
+    return real_time(float(sim_min) * 60.0 / float(scale))
+
+
+def restore_soon(event: dict) -> str:
+    """Before power returns: the one message that stops every heater switching on at once."""
+    lead = event.get("leadSeconds")
+    when_en, when_hi = real_time(float(lead)) if lead else ("soon", "जल्द")
+    return (f"Power returns {'in ' if lead else ''}{when_en}. Please don't switch your heater on yet: "
+            "wait here for your turn, coldest homes first, so the transformer doesn't trip.\n"
+            f"बिजली {when_hi}{' में' if lead else ''} लौटेगी। अभी हीटर चालू न करें, यहाँ अपनी बारी का इंतज़ार करें, "
+            "ताकि ट्रांसफ़ॉर्मर ट्रिप न हो।")
+
+
+RESTORE_SOON_VOICE_HI = "बिजली जल्द लौटेगी। अभी हीटर चालू न करें, अपनी बारी का इंतज़ार करें।"
 
 
 def grant(reason: str, event: dict | None = None) -> str:
