@@ -130,8 +130,8 @@ function heat(r: number): string {
   return `rgba(${mix(c1[0], c2[0], k)}, ${mix(c1[1], c2[1], k)}, ${mix(c1[2], c2[2], k)}, 0.55)`;
 }
 
-const h2: React.CSSProperties = { fontSize: 14, fontWeight: 600, margin: "0 0 8px", color: "#E6EDF3" };
+const h2: React.CSSProperties = { fontSize: 14, fontWeight: 600, margin: "0 0 8px", color: "#E7E9EC" };
 const tbl: React.CSSProperties = { borderCollapse: "collapse" };
-const th: React.CSSProperties = { fontWeight: 400, color: "#7f8b96", padding: "3px 8px", borderBottom: "1px solid rgba(230,237,243,0.15)", whiteSpace: "nowrap", textAlign: "left" };
+const th: React.CSSProperties = { fontWeight: 400, color: "#8A9099", padding: "3px 8px", borderBottom: "1px solid rgba(230,237,243,0.15)", whiteSpace: "nowrap", textAlign: "left" };
 const td: React.CSSProperties = { padding: "4px 8px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", verticalAlign: "top" };
-const cell: React.CSSProperties = { width: 30, height: 20, textAlign: "center", fontSize: 10, color: "#E6EDF3", border: "1px solid rgba(8,14,20,0.9)" };
+const cell: React.CSSProperties = { width: 30, height: 20, textAlign: "center", fontSize: 10, color: "#E7E9EC", border: "1px solid rgba(8,14,20,0.9)" };

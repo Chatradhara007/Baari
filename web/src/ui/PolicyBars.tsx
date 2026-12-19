@@ -22,7 +22,7 @@ export function PolicyBars({ label, unit, digits, data, width = 284 }: { label: 
       </figcaption>
       <BarChart width={width} height={96} data={data} layout="vertical" margin={{ top: 0, right: 0, bottom: 0, left: 0 }} barCategoryGap={2}>
         <XAxis type="number" hide domain={[0, max > 0 ? max : 1]} />
-        <YAxis type="category" dataKey="world" width={92} tickLine={false} axisLine={false} tick={{ fill: "#cfd8e0", fontSize: 11 }} />
+        <YAxis type="category" dataKey="world" width={92} tickLine={false} axisLine={false} tick={{ fill: "#C9CDD3", fontSize: 11 }} />
         {/* Values on a right-hand axis, so a zero (no bar) still shows its number. */}
         <YAxis
           yAxisId="values"
@@ -32,7 +32,7 @@ export function PolicyBars({ label, unit, digits, data, width = 284 }: { label: 
           width={52}
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#cfd8e0", fontSize: 11 }}
+          tick={{ fill: "#C9CDD3", fontSize: 11 }}
           tickFormatter={(w: string) => fmt(data.find((d) => d.world === w)?.value ?? null, digits)}
         />
         <Tooltip

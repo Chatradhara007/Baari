@@ -14,7 +14,7 @@ export function Legend() {
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        style={{ all: "unset", display: "flex", width: "100%", justifyContent: "space-between", cursor: "pointer", color: "#E6EDF3", fontWeight: 600 }}
+        style={{ all: "unset", display: "flex", width: "100%", justifyContent: "space-between", cursor: "pointer", color: "#E7E9EC", fontWeight: 600 }}
       >
         What the colours mean
         <span style={muted}>{open ? "▾" : "▸"}</span>

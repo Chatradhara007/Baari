@@ -38,8 +38,8 @@ export function About() {
   return (
     <div style={{ height: "100%", overflowY: "auto", background: C.bg }}>
       <SiteNav active="about" />
-      <main style={{ maxWidth: 920, margin: "0 auto", padding: "32px 24px 64px", color: "#D5DEEA", font: `14px/1.6 ${FONT.text}` }}>
-        <h1 style={{ font: `600 34px/1.15 ${FONT.display}`, color: C.ink, margin: 0, letterSpacing: -0.4 }}>How it's built</h1>
+      <main style={{ maxWidth: 920, margin: "0 auto", padding: "32px 24px 64px", color: "#C9CDD3", font: `14px/1.6 ${FONT.text}` }}>
+        <h1 style={{ font: `700 34px/1.15 ${FONT.display}`, color: C.ink, margin: 0, letterSpacing: -0.4 }}>How it's built</h1>
         <p style={{ color: C.muted, margin: "8px 0 0", maxWidth: 680 }}>
           Baari was designed as a 12 V model street with smart plugs and a pole unit. For this entry, every part of it runs as software on
           AWS, so anyone can try it from a browser.
@@ -80,7 +80,7 @@ export function About() {
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section style={{ marginTop: 32 }}>
-      <h2 style={{ font: `600 20px/1.3 ${FONT.display}`, color: C.ink, margin: "0 0 12px" }}>{title}</h2>
+      <h2 style={{ font: `700 20px/1.3 ${FONT.display}`, color: C.ink, margin: "0 0 12px" }}>{title}</h2>
       {children}
     </section>
   );

@@ -76,7 +76,7 @@ export function WhatIf() {
   return (
     <div data-testid="whatif" data-status={status.kind} style={{ ...panel, ...pos, width: "min(600px, calc(100vw - 290px))", maxHeight: "max(260px, calc(100vh - 480px))", overflow: "auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-        <b style={{ color: "#E6EDF3" }}>What if · four ways to restore one evening</b>
+        <b style={{ color: "#E7E9EC" }}>What if · four ways to restore one evening</b>
         <button onClick={() => setOpen(false)} style={closeBtn} aria-label="Close">
           ×
         </button>
@@ -110,7 +110,7 @@ export function WhatIf() {
       </form>
       <div style={{ ...muted, marginTop: 6, fontSize: 12 }} title={`POST ${API_BASE ?? "(VITE_API_BASE not set)"}/whatif`}>
         Runs the simulation on AWS. The 3D street keeps playing its recorded evening. For the lineman's check, open the{" "}
-        <a href="#dashboard/check" style={{ color: "#cfd8e0" }}>
+        <a href="#dashboard/check" style={{ color: "#C9CDD3" }}>
           Dashboard
         </a>
         .
@@ -179,7 +179,7 @@ const pos: React.CSSProperties = { position: "fixed", left: 12, bottom: 12 };
 const input: React.CSSProperties = {
   width: 72,
   font: "inherit",
-  color: "#E6EDF3",
+  color: "#E7E9EC",
   background: "rgba(230,237,243,0.06)",
   border: "1px solid rgba(230,237,243,0.25)",
   borderRadius: 4,
@@ -188,12 +188,12 @@ const input: React.CSSProperties = {
 const runBtn = (enabled: boolean): React.CSSProperties => ({
   font: "inherit",
   color: "#0e1820",
-  background: enabled ? "#E6EDF3" : "#7f8b96",
+  background: enabled ? "#E7E9EC" : "#8A9099",
   border: 0,
   borderRadius: 4,
   padding: "4px 12px",
   cursor: enabled ? "pointer" : "default",
 });
-const closeBtn: React.CSSProperties = { font: "inherit", color: "#cfd8e0", background: "none", border: 0, cursor: "pointer" };
-const th: React.CSSProperties = { fontWeight: 400, color: "#7f8b96", padding: "2px 4px", borderBottom: "1px solid rgba(230,237,243,0.15)", whiteSpace: "nowrap" };
+const closeBtn: React.CSSProperties = { font: "inherit", color: "#C9CDD3", background: "none", border: 0, cursor: "pointer" };
+const th: React.CSSProperties = { fontWeight: 400, color: "#8A9099", padding: "2px 4px", borderBottom: "1px solid rgba(230,237,243,0.15)", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "2px 4px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };

@@ -34,7 +34,7 @@ import { NAV_H, SiteNav } from "./SiteNav";
 
 const INK = C.ink;
 const MUTED = C.muted;
-const GRID = "#1A2638";
+const GRID = "#2A2E35";
 const CARD = C.card;
 const LINE_BORDER = `1px solid ${C.border}`;
 /** Warning tone for costs: not the stagger amber, which is a series colour. */
@@ -104,7 +104,7 @@ export function Dashboard() {
     <div ref={main as React.RefObject<HTMLDivElement>} style={scroller}>
     <SiteNav active="evidence" />
     <main data-testid="evidence" data-status={ev.kind} data-tab={tab} style={page}>
-      <h1 style={{ font: `600 34px/1.15 ${FONT.display}`, margin: 0, letterSpacing: -0.4 }}>Does Baari work?</h1>
+      <h1 style={{ font: `700 34px/1.15 ${FONT.display}`, margin: 0, letterSpacing: -0.4 }}>Does Baari work?</h1>
       <p style={{ color: MUTED, maxWidth: 700, margin: "8px 0 0" }}>
         Three questions, answered from {ev.kind === "ready" ? `${ev.data.seeds.toLocaleString("en-IN")} simulated winter evenings` : "the simulation study"}.
         Costs are shown next to the wins.
@@ -213,7 +213,7 @@ function WhatHappened({ ev }: { ev: EvidenceData }) {
 function Big({ world, value }: { world: World; value: string }) {
   return (
     <div>
-      <div style={{ font: `600 clamp(38px, 10vw, 60px)/1 ${FONT.display}`, color: INK, fontVariantNumeric: "tabular-nums" }}>{value}</div>
+      <div style={{ font: `600 clamp(34px, 9vw, 54px)/1 ${FONT.mono}`, color: INK, fontVariantNumeric: "tabular-nums" }}>{value}</div>
       <div style={{ marginTop: 6, color: MUTED }}>
         <Swatch world={world} />
         {NAME[world]}
@@ -235,7 +235,7 @@ function Tile({ title, note, h, field, digits, unit = "", kind }: { title: strin
             <Swatch world={w} />
             {NAME[w]}
           </span>
-          <span style={{ font: `600 26px/1 ${FONT.display}`, fontVariantNumeric: "tabular-nums" }}>
+          <span style={{ font: `600 24px/1 ${FONT.mono}`, fontVariantNumeric: "tabular-nums" }}>
             {n(h[field][w], digits)}
             {unit}
           </span>
@@ -537,7 +537,7 @@ function TrustSection() {
         )}
         {v.kind === "ready" && (
           <div style={card}>
-            <div style={{ font: `600 24px/1.3 ${FONT.display}` }}>
+            <div style={{ font: `700 24px/1.3 ${FONT.display}` }}>
               <span style={{ color: v.data.passed === v.data.total ? GOOD : COST }}>{v.data.passed === v.data.total ? "✓" : "⚠"}</span> {v.data.passed} / {v.data.total} model
               checks pass
               <span style={{ color: MUTED, fontSize: 13, fontWeight: 400 }}> · model {v.data.modelVersion}</span>
@@ -570,7 +570,7 @@ function TrustSection() {
 function Section({ n: num, title, sub, children }: { n?: number; title: string; sub: string; children: ReactNode }) {
   return (
     <section style={{ marginTop: 20 }}>
-      <h2 style={{ font: `600 26px/1.2 ${FONT.display}`, letterSpacing: -0.3, margin: 0, display: "flex", gap: 10, alignItems: "baseline" }}>
+      <h2 style={{ font: `700 26px/1.2 ${FONT.display}`, letterSpacing: -0.3, margin: 0, display: "flex", gap: 10, alignItems: "baseline" }}>
         {num !== undefined && <span style={{ color: MUTED, fontSize: 14 }}>{num}</span>}
         {title}
       </h2>
@@ -642,7 +642,7 @@ function ChartTip({ active, label, payload, unit, digits = 0, xLabel }: TipProps
 const scroller: CSSProperties = {
   height: "100vh",
   overflowY: "auto",
-  background: `radial-gradient(1200px 500px at 70% -10%, #13213B 0%, rgba(19,33,59,0) 70%), ${C.bg}`,
+  background: `radial-gradient(1200px 500px at 70% -10%, #1C1F24 0%, rgba(28,31,36,0) 70%), ${C.bg}`,
 };
 const groupHead: CSSProperties = { font: `600 13px/1 ${FONT.text}`, color: MUTED, textTransform: "uppercase", letterSpacing: 0.8, margin: "22px 0 10px" };
 const page: CSSProperties = {
@@ -660,7 +660,7 @@ const tabBar: CSSProperties = {
   overflowX: "auto",
   margin: "20px 0 0",
   padding: "10px 0",
-  background: "rgba(7,12,22,0.92)",
+  background: "rgba(20,22,26,0.92)",
   backdropFilter: "blur(8px)",
   borderBottom: `1px solid ${C.border}`,
 };

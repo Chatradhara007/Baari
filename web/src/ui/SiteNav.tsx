@@ -31,7 +31,7 @@ export function SiteNav({ active, overlay = false }: { active: Section | null; o
         alignItems: "center",
         gap: 28,
         padding: "0 24px",
-        background: overlay ? "linear-gradient(180deg, rgba(7,12,22,0.92), rgba(7,12,22,0.6))" : C.bg,
+        background: overlay ? "linear-gradient(180deg, rgba(20,22,26,0.92), rgba(20,22,26,0.6))" : C.bg,
         borderBottom: `1px solid ${C.border}`,
         backdropFilter: overlay ? "blur(8px)" : undefined,
         font: `14px/1 ${FONT.text}`,

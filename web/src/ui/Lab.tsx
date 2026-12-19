@@ -23,7 +23,7 @@ const NAME: Record<LabPolicy, string> = { uncontrolled: "Today: everyone at once
 const SHORT: Record<LabPolicy, string> = { uncontrolled: "Today", baari: "Baari", baari_fallback: "Fallback only" };
 
 const HEAT = "#FFB45C"; // a heater running: a state, not a series
-const GRID = "#1A2638";
+const GRID = "#2A2E35";
 const BAD = "#FF6369";
 const GOOD = "#3DD68C";
 
@@ -146,7 +146,7 @@ export function Lab() {
     <div style={scroller}>
     <SiteNav active="lab" />
     <div style={page}>
-      <h1 style={{ margin: 0, font: `600 30px/1.15 ${FONT.display}`, color: C.ink, letterSpacing: -0.3 }}>Try it yourself</h1>
+      <h1 style={{ margin: 0, font: `700 30px/1.15 ${FONT.display}`, color: C.ink, letterSpacing: -0.3 }}>Try it yourself</h1>
       <p style={{ ...muted, margin: "6px 0 18px", maxWidth: 760, fontSize: 14 }}>
         One street, two evenings side by side. Cut the power, bring it back, and see what happens with and without Baari. Halfway
         through, unplug Baari's pole unit and watch the homes carry on alone.
@@ -338,7 +338,7 @@ function Slider(p: { label: string; unit: string; min: number; max: number; step
 
 function Seg<T extends string | number>({ options, value, onChange }: { options: { v: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div style={{ display: "flex", gap: 2, padding: 2, background: "rgba(170,195,235,0.06)", border: `1px solid ${C.border}`, borderRadius: 10 }}>
+    <div style={{ display: "flex", gap: 2, padding: 2, background: "rgba(255,255,255,0.05)", border: `1px solid ${C.border}`, borderRadius: 10 }}>
       {options.map((o) => (
         <button
           key={String(o.v)}
@@ -352,7 +352,7 @@ function Seg<T extends string | number>({ options, value, onChange }: { options:
             borderRadius: 8,
             border: "none",
             cursor: "pointer",
-            color: o.v === value ? C.bg : "#DDE5F0",
+            color: o.v === value ? C.bg : "#D6D9DE",
             background: o.v === value ? C.ink : "transparent",
           }}
         >
@@ -382,7 +382,7 @@ function Clock(p: { phase: Phase; t: number; horizon: number; cutHours: number; 
   return (
     <div style={{ ...card, padding: "12px 16px" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-        <b data-testid="lab-clock" style={{ font: `600 18px/1.3 ${FONT.display}`, color: C.ink }}>
+        <b data-testid="lab-clock" style={{ font: `700 18px/1.3 ${FONT.display}`, color: C.ink }}>
           {head}
         </b>
         <span style={{ ...muted, fontSize: 13 }}>{sub}</span>
@@ -476,12 +476,12 @@ function House(p: { x: number; y: number; size: number; state: string; p0: boole
   const w = s - pad * 2;
   const bodyTop = p.y + s * 0.38;
   const bodyH = s * 0.5;
-  const win = p.state === "h" ? HEAT : p.state === "w" ? "#2A3A55" : p.state === "o" ? "#5D6B82" : "#0A0F19";
-  const wall = p.state === "d" ? "#151C2A" : "#22304A";
+  const win = p.state === "h" ? HEAT : p.state === "w" ? "#2A2E35" : p.state === "o" ? "#4A5059" : "#111316";
+  const wall = p.state === "d" ? "#1A1D22" : "#2A2E35";
   return (
     <g>
-      <polygon points={`${p.x + pad - 2},${bodyTop} ${p.x + s / 2},${p.y + s * 0.12} ${p.x + s - pad + 2},${bodyTop}`} fill={p.state === "d" ? "#1B2333" : "#3A4A66"} />
-      <rect x={p.x + pad} y={bodyTop} width={w} height={bodyH} rx={2} fill={wall} stroke={p.noPlug ? "#97A5BA" : "none"} strokeDasharray={p.noPlug ? "2 2" : undefined} />
+      <polygon points={`${p.x + pad - 2},${bodyTop} ${p.x + s / 2},${p.y + s * 0.12} ${p.x + s - pad + 2},${bodyTop}`} fill={p.state === "d" ? "#1E2126" : "#3A3F47"} />
+      <rect x={p.x + pad} y={bodyTop} width={w} height={bodyH} rx={2} fill={wall} stroke={p.noPlug ? "#9BA1AA" : "none"} strokeDasharray={p.noPlug ? "2 2" : undefined} />
       <rect x={p.x + s / 2 - w * 0.22} y={bodyTop + bodyH * 0.22} width={w * 0.44} height={bodyH * 0.45} rx={1.5} fill={win} stroke={p.state === "w" ? "#9CC2FF" : "none"} strokeWidth={p.state === "w" ? 1.2 : 0}>
         {p.state === "h" && <title>heater on</title>}
       </rect>
@@ -733,12 +733,12 @@ function Assumptions() {
 // ---------------------------------------------------------------- styles
 
 const scroller: CSSProperties = { height: "100%", overflowY: "auto", background: C.bg };
-const page: CSSProperties = { color: "#D5DEEA", font: `13px/1.5 ${FONT.text}`, padding: "28px 24px 48px", boxSizing: "border-box", maxWidth: 1440, margin: "0 auto" };
+const page: CSSProperties = { color: "#C9CDD3", font: `13px/1.5 ${FONT.text}`, padding: "28px 24px 48px", boxSizing: "border-box", maxWidth: 1440, margin: "0 auto" };
 const navBtn = (primary: boolean): CSSProperties => ({ color: primary ? C.bg : C.ink, background: primary ? C.ink : "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "8px 14px", textDecoration: "none", fontWeight: 600, fontSize: 13 });
 const card: CSSProperties = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: "12px 14px" };
 const muted: CSSProperties = { color: C.muted };
 const tag: CSSProperties = { fontSize: 11, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 999, padding: "1px 8px" };
 const th: CSSProperties = { textAlign: "left", fontWeight: 500, color: C.muted, padding: "4px 6px", borderBottom: `1px solid ${C.border}` };
 const td: CSSProperties = { padding: "4px 6px", borderBottom: `1px solid ${GRID}`, color: C.muted };
-const smallBtn: CSSProperties = { font: "inherit", fontSize: 13, color: "#DDE5F0", background: "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "6px 10px", cursor: "pointer" };
+const smallBtn: CSSProperties = { font: "inherit", fontSize: 13, color: "#D6D9DE", background: "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "6px 10px", cursor: "pointer" };
 const bigBtn = (color: string): CSSProperties => ({ font: `600 15px/1.2 ${FONT.text}`, color: C.bg, background: color, border: "none", borderRadius: 10, padding: "12px 14px", cursor: "pointer", width: "100%" });

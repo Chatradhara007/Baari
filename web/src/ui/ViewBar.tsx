@@ -12,7 +12,7 @@ export function ViewBar() {
   const { setView, reset, capture, setStory } = useUi.getState();
   return (
     <div data-testid="viewbar" style={{ ...panel, position: "fixed", top: NAV_H + 12, right: 12, display: "flex", gap: 8, alignItems: "center", padding: 6 }}>
-      <span style={{ fontSize: 12, color: "#7f8b96", paddingLeft: 4 }}>Camera</span>
+      <span style={{ fontSize: 12, color: "#8A9099", paddingLeft: 4 }}>Camera</span>
       <div style={segTrack}>
         {VIEWS.map((v) => (
           <button key={v} style={btn(view === v ? "on" : "off")} onClick={() => setView(v)} data-view={v}>

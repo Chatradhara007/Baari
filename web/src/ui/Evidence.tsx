@@ -41,7 +41,7 @@ export function Evidence() {
           ← Street
         </a>
       </nav>
-      <h1 style={{ fontSize: 18, margin: "0 0 4px", color: "#E6EDF3" }}>Evidence</h1>
+      <h1 style={{ fontSize: 18, margin: "0 0 4px", color: "#E7E9EC" }}>Evidence</h1>
       {status.kind === "loading" && <div role="status">Loading the study from {API_BASE ?? "(VITE_API_BASE not set)"}/evidence…</div>}
       {status.kind === "error" && (
         <div role="alert" data-testid="evidence-error" style={{ color: "#FF9592" }}>
@@ -157,7 +157,7 @@ function LeadTable({ table }: { table: EvidenceTable }) {
               const best = lowest(table, m.key).has(w);
               return (
                 <td key={m.key} data-metric={m.key} style={{ ...td, textAlign: "right" }}>
-                  <span style={{ fontWeight: best ? 700 : 400, color: best ? "#E6EDF3" : undefined }}>{fmt(s?.mean ?? null, m.digits)}</span>
+                  <span style={{ fontWeight: best ? 700 : 400, color: best ? "#E7E9EC" : undefined }}>{fmt(s?.mean ?? null, m.digits)}</span>
                   {best && <span style={muted}> lowest</span>}
                   <div style={{ ...muted, fontSize: 11 }}>
                     {fmt(s?.p05 ?? null, m.digits)}–{fmt(s?.p95 ?? null, m.digits)}
@@ -177,7 +177,7 @@ function ByAdoption({ metric, rows }: { metric: MetricKey; rows: { key: string; 
   const worlds = WORLDS.filter((w) => rows.some((r) => r.table[w]));
   return (
     <div style={{ ...panel, padding: 10 }}>
-      <div style={{ marginBottom: 4, color: "#E6EDF3" }}>
+      <div style={{ marginBottom: 4, color: "#E7E9EC" }}>
         {m.label}
         {m.unit && <span style={muted}> ({m.unit}, mean)</span>}
       </div>
@@ -203,7 +203,7 @@ function ByAdoption({ metric, rows }: { metric: MetricKey; rows: { key: string; 
                   {r.n !== null && <span style={muted}> · n {r.n}</span>}
                 </td>
                 {worlds.map((w) => (
-                  <td key={w} style={{ ...td, textAlign: "right", fontWeight: best.has(w) ? 700 : 400, color: best.has(w) ? "#E6EDF3" : undefined }}>
+                  <td key={w} style={{ ...td, textAlign: "right", fontWeight: best.has(w) ? 700 : 400, color: best.has(w) ? "#E7E9EC" : undefined }}>
                     {fmt(r.table[w]?.[metric]?.mean ?? null, m.digits)}
                   </td>
                 ))}
@@ -228,8 +228,8 @@ const page: React.CSSProperties = {
   padding: "20px 24px",
   fontSize: 13,
 };
-const link: React.CSSProperties = { color: "#cfd8e0" };
-const h2: React.CSSProperties = { fontSize: 14, fontWeight: 600, margin: "0 0 8px", color: "#E6EDF3" };
+const link: React.CSSProperties = { color: "#C9CDD3" };
+const h2: React.CSSProperties = { fontSize: 14, fontWeight: 600, margin: "0 0 8px", color: "#E7E9EC" };
 const tbl: React.CSSProperties = { borderCollapse: "collapse" };
-const th: React.CSSProperties = { fontWeight: 400, color: "#7f8b96", padding: "3px 8px", borderBottom: "1px solid rgba(230,237,243,0.15)", whiteSpace: "nowrap" };
+const th: React.CSSProperties = { fontWeight: 400, color: "#8A9099", padding: "3px 8px", borderBottom: "1px solid rgba(230,237,243,0.15)", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "4px 8px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", verticalAlign: "top" };

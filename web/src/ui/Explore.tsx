@@ -45,7 +45,7 @@ export function Explore() {
   return (
     <div data-testid="hud" data-status={status} style={{ ...panel, position: "fixed", top: NAV_H + 12, left: 12, width: 300, padding: "12px 14px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <b style={{ fontSize: 15, color: "#E6EDF3" }}>Explore the street</b>
+        <b style={{ fontSize: 15, color: "#E7E9EC" }}>Explore the street</b>
         <span style={{ ...muted, fontSize: 12 }}>{recording?.source === "real" ? "real" : "simulated"}</span>
       </div>
       <div style={{ ...segTrack, display: "flex", marginTop: 10 }} role="tablist" aria-label="Which evening">
@@ -77,7 +77,7 @@ export function Explore() {
               <button onClick={toggle} style={{ ...btn("primary"), width: 34, padding: "4px 0" }} aria-label={playing ? "Pause" : "Play"} title="Space">
                 {playing ? "❚❚" : "▶"}
               </button>
-              <span style={{ flex: 1, color: "#E6EDF3" }}>{when}</span>
+              <span style={{ flex: 1, color: "#E7E9EC" }}>{when}</span>
             </div>
             <input
               type="range"

@@ -21,7 +21,7 @@ function Sparkline({ values, max }: { values: number[]; max: number }) {
   return (
     <svg width={w} height={h} style={{ display: "block", marginTop: 4 }}>
       <line x1={0} x2={w} y1={y(100)} y2={y(100)} stroke="#E5484D" strokeDasharray="3 3" strokeWidth={1} opacity={0.6} />
-      <polyline points={pts} fill="none" stroke="#E6EDF3" strokeWidth={1.5} />
+      <polyline points={pts} fill="none" stroke="#E7E9EC" strokeWidth={1.5} />
     </svg>
   );
 }
@@ -47,7 +47,7 @@ export function TxCard({ world }: { world: World }) {
         <b>Transformer {recording.dtId}</b>
         <button
           onClick={() => useUi.getState().setTxOpen(false)}
-          style={{ font: "inherit", color: "#cfd8e0", background: "none", border: 0, cursor: "pointer" }}
+          style={{ font: "inherit", color: "#C9CDD3", background: "none", border: 0, cursor: "pointer" }}
           aria-label="Close"
         >
           ×

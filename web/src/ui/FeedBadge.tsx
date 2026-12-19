@@ -32,7 +32,7 @@ export function FeedBadge({ floating = false }: { floating?: boolean }) {
         onClick={() => void goLive()}
         disabled={!canGo}
         title={API_BASE ? "Start a new simulated run on AWS (POST /live/start)" : "VITE_API_BASE is not set"}
-        style={{ ...btn(), color: canGo ? "#0e1820" : "#cfd8e0", background: canGo ? "#30A46C" : "transparent", border: 0, opacity: canGo ? 1 : 0.6, cursor: canGo ? "pointer" : "default" }}
+        style={{ ...btn(), color: canGo ? "#0e1820" : "#C9CDD3", background: canGo ? "#30A46C" : "transparent", border: 0, opacity: canGo ? 1 : 0.6, cursor: canGo ? "pointer" : "default" }}
       >
         {starting ? "Starting…" : running ? "Running…" : "Go live"}
       </button>

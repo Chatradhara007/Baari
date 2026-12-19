@@ -3,7 +3,7 @@ import { C, FONT } from "./theme";
 
 export const panel: CSSProperties = {
   font: `13px/1.5 ${FONT.text}`,
-  color: "#D5DEEA",
+  color: "#C9CDD3",
   background: C.glass,
   border: `1px solid ${C.border}`,
   borderRadius: 14,
@@ -37,7 +37,7 @@ export const btn = (kind: "primary" | "ghost" | "on" | "off" = "ghost"): CSSProp
   fontSize: 13,
   lineHeight: "18px",
   fontWeight: kind === "primary" ? 600 : 500,
-  color: kind === "primary" || kind === "on" ? C.bg : "#DDE5F0",
+  color: kind === "primary" || kind === "on" ? C.bg : "#D6D9DE",
   background: kind === "primary" || kind === "on" ? C.ink : "transparent",
   border: kind === "off" ? "1px solid transparent" : `1px solid ${C.borderHi}`,
   borderRadius: 9,
@@ -52,7 +52,7 @@ export const segTrack: CSSProperties = {
   display: "inline-flex",
   gap: 2,
   padding: 2,
-  background: "rgba(170, 195, 235, 0.06)",
+  background: "rgba(255,255,255,0.05)",
   border: `1px solid ${C.border}`,
   borderRadius: 11,
 };
