@@ -29,7 +29,7 @@ That is not a guess. In December 2024 the head of distribution at KPDCL, Kashmir
 | AWS IoT Core | Streams each tick's street state and turn events to the browser over MQTT |
 | Amazon API Gateway | The public HTTP API behind the site and the bot webhook (throttled) |
 | Amazon DynamoDB | Runs, events, study results and the homes that joined (KMS encrypted) |
-| Amazon S3 and CloudFront | Per-evening study results; the website, served over HTTPS |
+| Amazon S3 | Per-evening study results; the website (CloudFront HTTPS is in the template behind `EnableCdn`, waiting on AWS account verification) |
 | Amazon Polly | The Hindi voice note on every turn message |
 | Amazon Cognito | Guest, subscribe-only access to the live MQTT topics |
 | AWS Systems Manager, CloudWatch | The bot token as a SecureString; latency dashboards and alarms |
