@@ -5,13 +5,14 @@
 import type { CSSProperties } from "react";
 import { C, FONT } from "./theme";
 
-export type Section = "story" | "lab" | "evidence" | "about";
+export type Section = "story" | "lab" | "evidence" | "homes" | "about";
 export const NAV_H = 56;
 
 const ITEMS: { id: Section; n?: number; label: string; href: string }[] = [
   { id: "story", n: 1, label: "Watch", href: "#story" },
   { id: "lab", n: 2, label: "Try it", href: "#lab" },
   { id: "evidence", n: 3, label: "Evidence", href: "#dashboard" },
+  { id: "homes", label: "For homes", href: "#homes" },
   { id: "about", label: "How it's built", href: "#about" },
 ];
 
