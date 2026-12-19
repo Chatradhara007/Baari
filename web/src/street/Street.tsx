@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
-import { ACESFilmicToneMapping, DirectionalLight, FogExp2, SRGBColorSpace } from "three";
+import { ACESFilmicToneMapping, DirectionalLight, FogExp2, SRGBColorSpace, ShaderChunk } from "three";
 import { useWorldFrame } from "../data/store";
 import { CameraRig, FOG_DENSITY, POSES } from "./CameraRig";
 import { Capture } from "./Capture";
@@ -23,8 +23,23 @@ export const LANE_LENGTH = 60;
 export const LANE_WIDTH = 6;
 
 /** Snowy dusk haze: light enough to sit on the paper pages, dark enough for lit windows to read. */
-export const FOG_COLOR = "#8C9BAB";
+export const FOG_COLOR = "#9AA7B5";
 export { FOG_DENSITY };
+
+/**
+ * Street-centred fog: instead of thickening with distance from the camera, the fog thickens with
+ * distance outside the street (the lane, its houses and the transformer, x -4..64, z +-12), plus a
+ * little camera distance for depth. The street stays clear from every view, Walk included, and the
+ * neighbourhood fades to soft silhouettes. World position comes from the view-space position
+ * (world = camera + R^T * view), so every material with fog gets it, the snow and smoke shaders too.
+ */
+ShaderChunk.fog_vertex = /* glsl */ `
+#ifdef USE_FOG
+  vec3 fogWorld = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;
+  vec2 fogOutside = max(abs(fogWorld.xz - vec2(30.0, 0.0)) - vec2(34.0, 12.0), 0.0);
+  vFogDepth = length(fogOutside) + 0.08 * -mvPosition.z;
+#endif
+`;
 
 /** Hero view: elevated three-quarter view down the lane (see CameraRig for all presets). */
 export const HERO_CAMERA = { position: POSES.hero.position, target: POSES.hero.target, fov: 45 } as const;

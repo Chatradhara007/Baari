@@ -3,8 +3,8 @@ import { create } from "zustand";
 import { WORLDS, type World } from "../data/telemetry";
 import { DEBUG } from "./debug";
 
-export type View = "hero" | "aerial" | "tx" | "free";
-export const VIEWS: readonly View[] = ["hero", "aerial", "tx", "free"];
+export type View = "hero" | "aerial" | "tx" | "free" | "walk";
+export const VIEWS: readonly View[] = ["hero", "aerial", "tx", "free", "walk"];
 
 export type Hover =
   | { kind: "house"; house: string; home: number | null; x: number; y: number }
