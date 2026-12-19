@@ -43,7 +43,7 @@ def test_run_seed_matches_the_engine_on_the_same_evening():
     direct = run_evening(mc.draw_scenario(11))
     assert rec["scenario"] == direct["scenario"]
     for p in POLICY_NAMES:
-        assert rec["metrics"][p] == direct["policies"][p]["metrics"]
+        assert rec["metrics"][p] == {m: direct["policies"][p]["metrics"][m] for m in mc.METRIC_NAMES}
     assert mc.run_seed(11)["metrics"] == rec["metrics"]
 
 

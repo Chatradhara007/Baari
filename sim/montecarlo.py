@@ -30,6 +30,7 @@ METRIC_NAMES = (
     "peakHotSpotC", "lossOfLifeMin",
     "minIndoorC", "degreeMinBelowComfort", "worstHomeDegreeMin",
     "lastHomeWarmMin", "maxWaitMin", "homesNeverWarm", "darkHomeMin", "heatDeliveredKwh", "homesNeverHeated",
+    "jainWait", "meanWaitMin",
 )
 
 
@@ -59,7 +60,8 @@ def run_seed(seed: int, policies: tuple[str, ...] = POLICY_NAMES) -> dict:
         "seed": int(seed),
         "scenario": res["scenario"],
         "elapsedMs": res["elapsedMs"],
-        "metrics": {name: r["metrics"] for name, r in res["policies"].items()},
+        # The study's evenings have no P0 homes, so it keeps only the metrics it summarises.
+        "metrics": {name: {m: r["metrics"][m] for m in METRIC_NAMES} for name, r in res["policies"].items()},
     }
 
 

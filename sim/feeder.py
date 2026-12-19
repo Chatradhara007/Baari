@@ -8,8 +8,11 @@ from dataclasses import asdict, dataclass, field, replace
 import numpy as np
 
 from .home import ThermalParams
+from .transformer import SERVICE_OHM_RANGE
 
 HEATER_SIZES_KW = np.array([1.0, 1.5, 2.0])
+# A registered priority (P0) device, such as a home oxygen concentrator: about 300 W, always wanted (assumed).
+P0_KW = 0.3
 
 
 @dataclass(frozen=True)
@@ -28,12 +31,19 @@ class Scenario:
     dt_s: float = 10.0
     pre_cut_load_pct: float = 80.0
     reclose_after_min: float | None = None  # None: a tripped DT stays dark for the horizon (the study's assumption)
+    priority_homes: int = 0                 # homes with a registered P0 device (oxygen concentrator)
+    pole_offline_at_min: float | None = None  # the pole unit falls silent at this minute (None: never)
+    pole_back_at_min: float | None = None     # and speaks again at this minute (None: stays silent)
 
     def clamped(self) -> "Scenario":
         mix = np.clip(np.asarray(self.heater_mix, dtype=float), 0.0, None)
         if mix.sum() <= 0:
             mix = np.array([0.3, 0.5, 0.2])
         mix = mix / mix.sum()
+        off = None if self.pole_offline_at_min is None else float(np.clip(self.pole_offline_at_min, 0.0, 480.0))
+        back = None
+        if off is not None and self.pole_back_at_min is not None:
+            back = float(np.clip(self.pole_back_at_min, off, 480.0))
         return Scenario(
             temp_c=float(np.clip(self.temp_c, -15.0, 10.0)),
             cut_hours=float(np.clip(self.cut_hours, 0.5, 12.0)),
@@ -47,6 +57,9 @@ class Scenario:
             dt_s=float(np.clip(self.dt_s, 1.0, 60.0)),
             pre_cut_load_pct=float(np.clip(self.pre_cut_load_pct, 0.0, 150.0)),
             reclose_after_min=None if self.reclose_after_min is None else float(np.clip(self.reclose_after_min, 1.0, 480.0)),
+            priority_homes=int(np.clip(self.priority_homes, 0, int(np.clip(self.homes, 1, 300)))),
+            pole_offline_at_min=off,
+            pole_back_at_min=back,
         )
 
     def to_api(self) -> dict:
@@ -62,6 +75,9 @@ class Scenario:
             "seed": d["seed"],
             "horizonMin": d["horizon_min"],
             "recloseAfterMin": d["reclose_after_min"],
+            "priorityHomes": d["priority_homes"],
+            "poleOfflineAtMin": d["pole_offline_at_min"],
+            "poleBackAtMin": d["pole_back_at_min"],
         }
 
     @staticmethod
@@ -88,6 +104,13 @@ class Scenario:
             raise ValueError("heaterMix must be finite numbers")
         reclose = body.get("recloseAfterMin")
         reclose_f = None if reclose is None else num("recloseAfterMin", 0.0)
+        off = body.get("poleOfflineAtMin")
+        off_f = None if off is None else num("poleOfflineAtMin", 0.0)
+        back = body.get("poleBackAtMin")
+        back_f = None if back is None else num("poleBackAtMin", 0.0)
+        prio = num("priorityHomes", base.priority_homes)
+        if prio != int(prio):
+            raise ValueError("priorityHomes must be a whole number")
         seed = num("seed", base.seed)
         if seed != int(seed) or not 0 <= seed < 2**32:
             raise ValueError("seed must be a whole number from 0 to 4294967295")
@@ -102,6 +125,9 @@ class Scenario:
             seed=int(seed),
             horizon_min=num("horizonMin", base.horizon_min),
             reclose_after_min=reclose_f,
+            priority_homes=int(prio),
+            pole_offline_at_min=off_f,
+            pole_back_at_min=back_f,
         ).clamped()
 
 
@@ -123,6 +149,7 @@ class Street:
     base_kw_noise: np.ndarray = field(repr=False)  # (steps, homes), added to base_kw_mean
     sources: list[str] | None = None              # "sim" or "real" (a Telegram home); None = all sim
     priority_c: np.ndarray | None = None          # extra degC of priority (a real home said /cold)
+    p0: np.ndarray | None = None                  # home has a registered P0 device; None = no P0 homes
 
     def source(self, i: int) -> str:
         return "sim" if self.sources is None else self.sources[i]
@@ -169,7 +196,29 @@ def generate_street(sc: Scenario) -> Street:
         wants_at_cut=wants,
         stagger_delay_min=delay,
         base_kw_noise=noise,
+        p0=priority_mask(n, sc.priority_homes),
     )
+
+
+def priority_mask(n: int, k: int) -> np.ndarray | None:
+    """Which homes register a P0 device: k homes spread evenly along the street (no random draw, so the
+    street is the same with or without them). None when k is 0."""
+    k = int(np.clip(k, 0, n))
+    if k == 0:
+        return None
+    mask = np.zeros(n, dtype=bool)
+    mask[((np.arange(k) + 0.5) * n / k).astype(int)] = True
+    return mask
+
+
+def line_params(sc: Scenario, n: int) -> tuple[np.ndarray, np.ndarray]:
+    """(position along the distributor 0..1, service-line ohms) per home, for the voltage model.
+
+    Homes stand in id order from the transformer outwards. Service lines come from their own seeded stream,
+    so adding the voltage model never changes the street."""
+    pos = (np.arange(n) + 0.5) / n
+    ohm = np.random.default_rng([0x766F, int(sc.seed)]).uniform(*SERVICE_OHM_RANGE, size=n)
+    return pos, ohm
 
 
 MAX_REAL_HOMES = 40

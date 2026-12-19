@@ -40,8 +40,34 @@ We show the cost on purpose. Baari runs the transformer warm instead of letting 
 | Where | What |
 |---|---|
 | Street story (the default view) | One street, five steps: a normal evening, the cut, power returns today (trip), power returns with Baari (turns), the result |
+| Model street lab (`#lab`) | The hardware demo in software: cut, restore, today vs Baari, unplug the pole unit, oxygen concentrators, event log |
 | Dashboard (`#dashboard`) | Study headline and costs, a **restore check** for any street ("if I close the switch now, does it trip?"), adoption charts, the model checks |
 | Telegram bot | `/join DT-07` puts your phone in a live run as a real home |
+
+## From the hardware design to the software (the model street lab)
+Baari started as a 12 V model street with ESP32 smart plugs and a pole unit. The entry is software only, so every part
+of that design now runs in the simulator, and judges can drive it at **`#lab`** on the live site: cut the power, restore
+it, watch today and Baari side by side, and unplug the pole unit mid-evening. Every number on that page comes from one
+`POST /whatif` response, labelled `source: "sim"`.
+
+![Model street lab](web/shots/lab.png)
+
+| Hardware design | In the software |
+|---|---|
+| Six houses with 12 V lamps or heaters | 12 or 80 homes, each with a room heat model and a 1 to 2 kW heater (`sim/home.py`) |
+| Power resistor for feeder sag and heat | Shared street cable that drops 6% at the far end at rated load (assumed, modelled), plus the IEC 60076-7 transformer model |
+| MOSFET cutoff and PTC fuse (safe trip) | Trip rule: over 150% for 2 min or a 140 °C hot-spot; optional reclose |
+| Pole unit: INA219, DS18B20, grants from measured headroom | The Baari scheduler: meter-based budget derated by hot-spot, coldest first, turns rotate, newest grants revoked on overload |
+| Heartbeat over ESP-NOW; fallback when it stops | `poleOfflineAtMin` / `poleBackAtMin`: plugs fall back to AIMD on their own voltage against their own normal (after nPlug) |
+| "Baari fallback only" policy | `baari_fallback`, on request in `/whatif` |
+| Fan standing in for an oxygen concentrator (P0) | `priorityHomes`: a registered 0.3 kW device Baari never delays; metrics `p0StartMin`, `p0DarkMin` |
+| LED ring with place in line | Queue position per home per minute (`homeFrames`), drawn as `#1`, `#2` over each waiting house |
+| Event log in a database | The engine's events (grant, release, revoke, trip, heartbeat, back-off) in the lab, DynamoDB and MQTT for live runs |
+| Jain's fairness index on waits | `jainWait`, shown next to `meanWaitMin`, because everyone waiting in the dark is also "equal" |
+| Adoption at 30, 60, 100% | The lab's adoption switch and the 1,000-seed study |
+
+Not modelled: radio loss on the mesh, message signing (HMAC), grant verification against a faulty plug, and the
+"I need it now" button.
 
 ## How it runs on AWS (ap-south-1)
 - **Step Functions** is the live clock: one tick per second advances the simulation. A second state machine runs the 1,000-seed study as a Distributed Map.
@@ -61,8 +87,8 @@ cd web && npm install && npm run dev
 ```
 
 ## Repo
-- `sim/`: home thermal model, IEC 60076-7 transformer, four restoration policies (pure Python + NumPy, deterministic per seed)
+- `sim/`: home thermal model, IEC 60076-7 transformer, four restoration policies plus the plugs' fallback (pure Python + NumPy, deterministic per seed)
 - `lambdas/`, `statemachines/`, `infra/`: AWS backend (SAM)
-- `web/`: street story (three.js) and dashboard (React, Recharts)
+- `web/`: street story (three.js), model street lab and dashboard (React, Recharts)
 - `data/`: observed Srinagar weather, December 2024
 - `docs/`: contracts, video script
