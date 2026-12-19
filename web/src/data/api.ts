@@ -185,6 +185,8 @@ export interface Evidence {
   seeds: number;
   table: EvidenceTable;
   byAdoption: Record<string, { n: number; table: EvidenceTable }>;
+  /** One-sentence result and its caveat, written by the study's aggregate step (absent on older studies). */
+  headline: { line: string; caveat: string } | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -212,7 +214,9 @@ export function parseEvidence(raw: unknown): Evidence {
       if (isObj(v) && typeof v.n === "number") byAdoption[level] = { n: v.n, table: parseTable(v.table, `byAdoption.${level}`) };
     }
   }
-  return { source: raw.source, studyId: raw.studyId, seeds: raw.seeds, table: parseTable(raw.table, "table"), byAdoption };
+  const h = raw.headline;
+  const headline = isObj(h) && typeof h.line === "string" && typeof h.caveat === "string" ? { line: h.line, caveat: h.caveat } : null;
+  return { source: raw.source, studyId: raw.studyId, seeds: raw.seeds, table: parseTable(raw.table, "table"), byAdoption, headline };
 }
 
 export const getEvidence = async (): Promise<Evidence> => parseEvidence(await call("/evidence", { method: "GET" }, 20_000));

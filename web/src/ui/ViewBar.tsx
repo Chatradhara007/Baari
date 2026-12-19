@@ -18,9 +18,12 @@ const btn = (active: boolean): React.CSSProperties => ({
 
 export function ViewBar() {
   const view = useUi((s) => s.view);
-  const { setView, reset, capture } = useUi.getState();
+  const { setView, reset, capture, setStory } = useUi.getState();
   return (
     <div data-testid="viewbar" style={{ ...panel, position: "fixed", top: 8, right: 8, display: "flex", gap: 6, padding: 6 }}>
+      <button style={btn(false)} onClick={() => setStory(true)} data-testid="story-button" title="Watch the five-step story again">
+        Story
+      </button>
       {VIEWS.map((v) => (
         <button key={v} style={btn(view === v)} onClick={() => setView(v)} data-view={v}>
           {LABEL[v]}

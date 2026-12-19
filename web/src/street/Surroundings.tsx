@@ -73,8 +73,8 @@ function gableRoof(w: number, d: number, rise: number, x: number, y: number, z: 
   return tint(g, color);
 }
 
-/** Hero camera (-6, 14, -16) looking at (24, 3, 2), in plan. Nothing tall may stand in between. */
-const HERO = { x: -6, z: -16, tx: 24, tz: 2 };
+/** Hero camera (30, 46, -22) looking at (30, 0, 5) (CameraRig POSES.hero), in plan. Nothing tall may stand in between. */
+const HERO = { x: 30, z: -22, tx: 30, tz: 5 };
 function inHeroView(x: number, z: number, r: number): boolean {
   const dx = HERO.tx - HERO.x;
   const dz = HERO.tz - HERO.z;
