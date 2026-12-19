@@ -53,6 +53,10 @@ Resources:
       TimeToLiveSpecification:
         AttributeName: ttl
         Enabled: true
+      # Encrypted with KMS (the AWS managed key for DynamoDB): the table holds Telegram chat ids.
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
 
   HttpApi:
     Type: AWS::Serverless::HttpApi
@@ -568,9 +572,37 @@ Resources:
             Action: s3:GetObject
             Resource: !Sub ${WebBucket.Arn}/*
 
+  # HTTPS in front of the site, cached at the edge. The S3 website stays the origin (it serves
+  # index.html for every path); the deploy workflow invalidates the cache after each sync.
+  WebCdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub baari-${Stage} web
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_200
+        Origins:
+          - Id: web
+            DomainName: !Select [2, !Split ["/", !GetAtt WebBucket.WebsiteURL]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: http-only
+        DefaultCacheBehavior:
+          TargetOriginId: web
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          AllowedMethods: [GET, HEAD]
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # managed CachingOptimized
+
 Outputs:
   WebUrl:
-    Description: Public URL of the web app (S3 static website, http only)
+    Description: Public URL of the web app (HTTPS, CloudFront)
+    Value: !Sub https://${WebCdn.DomainName}
+  WebCdnId:
+    Value: !Ref WebCdn
+  WebsiteUrl:
+    Description: The S3 website origin (http only); use WebUrl
     Value: !GetAtt WebBucket.WebsiteURL
   WebBucketName:
     Value: !Ref WebBucket

@@ -1,9 +1,38 @@
 # Baari
 
-**Turn-taking for winter power restoration in Kashmir.** *Baari* means "your turn".
+**When power returns on a Kashmir winter night, every heater switches on at once and the transformer trips again. Baari gives each home a turn, coldest first, so the street stays lit.** *Baari* means "your turn".
 
-**Try it:** [live site](http://baari-dev-webbucket-m3ng1iehqmfr.s3-website.ap-south-1.amazonaws.com) (opens on a five-step street story; the **Dashboard** button opens the evidence and the restore check).
-Built for WeMakeDevs AWS Winter Hacks, 17-20 Dec 2026. **Every street, home and result here is simulated** and labelled `source: "sim"`. The only real inputs are observed Srinagar weather (Open-Meteo) and a home that joins through the Telegram bot (`source: "real"`).
+**[Live app](http://baari-dev-webbucket-m3ng1iehqmfr.s3-website.ap-south-1.amazonaws.com) · [Try it, no login](http://baari-dev-webbucket-m3ng1iehqmfr.s3-website.ap-south-1.amazonaws.com/#lab) · [Telegram bot @WinterBaariBot](https://t.me/WinterBaariBot)**
+
+> 7 PM on a January night in Pulwama *(an illustration)*. The power has been off for three hours. When it comes back, every home on the lane switches its heater on in the same second. Fifteen minutes later the transformer trips and the lane is dark again, colder than before.
+
+That is not a guess. In December 2024 the head of distribution at KPDCL, Kashmir's power utility, said that *"snapping of power within 15 or 20 minutes is primarily due to simultaneously powering on all heating gadgets"* ([Rising Kashmir, 2 Dec 2024](https://risingkashmir.com/avoid-powering-on-all-heating-gadgets-together-ce-distribution-kpdcl-to-consumers)), and that 1,043 distribution transformers were damaged in November 2024 alone ([Rising Kashmir, 3 Dec 2024](https://risingkashmir.com/1043-dts-damaged-in-nov-1035-restored)).
+
+| The street, today vs Baari | One family's phone |
+|---|---|
+| ![Landing page with the live 3D street](web/shots/home.png) | ![For homes: the phone screen for one house](web/shots/for-homes.png) |
+
+**Every street, home and result here is simulated** and labelled `source: "sim"`. The real inputs are observed Srinagar weather (Open-Meteo, December 2024) and phones that join through the Telegram bot (`source: "real"`).
+
+## Who it is for
+| Who | What they get | Where |
+|---|---|---|
+| A family on the street | Their turn on the phone, in English and Hindi with a voice note: wait, heater on, heater off and why | Telegram bot, and the **For homes** page |
+| The lineman restoring the feeder | Before closing the switch: "will this street trip?" for all-at-once vs Baari | **Evidence → Check a transformer** |
+| The smart plug and pole unit (the original hardware design) | Turns handed out from the transformer's measured headroom, with a fallback if the pole unit goes silent | **Try it** (the model street lab) |
+
+## AWS services and why
+| Service | Its one job here |
+|---|---|
+| AWS Lambda | Runs the simulator (one shared copy, as a layer) for every what-if, restore check, live tick and bot message |
+| AWS Step Functions | The live clock (one tick a second) and the 1,000-evening study as a Distributed Map |
+| AWS IoT Core | Streams each tick's street state and turn events to the browser over MQTT |
+| Amazon API Gateway | The public HTTP API behind the site and the bot webhook (throttled) |
+| Amazon DynamoDB | Runs, events, study results and the homes that joined (KMS encrypted) |
+| Amazon S3 and CloudFront | Per-evening study results; the website, served over HTTPS |
+| Amazon Polly | The Hindi voice note on every turn message |
+| Amazon Cognito | Guest, subscribe-only access to the live MQTT topics |
+| AWS Systems Manager, CloudWatch | The bot token as a SecureString; latency dashboards and alarms |
 
 ## The problem
 In a Kashmir winter, power cuts are routine and many homes heat with electric heaters. When the power comes back, every heater on the street switches on in the same second. That is *cold-load pickup*. The pole transformer sees far more than its rating, trips, and the street goes dark again. Then the line is reclosed and it happens again.
