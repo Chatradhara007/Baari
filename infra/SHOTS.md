@@ -22,7 +22,7 @@ curl -X POST "$API/live/start" -H 'content-type: application/json' -d '{"preset"
 | 5 | Event items for the run (`EVT#...`, `type` grant / revoke) | DynamoDB > baari table > explore items, query GSI `byRun` with the runId | the decisions are stored |
 | 6 | Tick latency p95 and what-if latency widgets | CloudWatch > dashboards > baari | real latency numbers, read off the widget |
 | 7 | `mc-...` study: Distributed Map with 1,000 child runs succeeded | Step Functions > the Monte Carlo state machine | the evidence is 1,000 evenings |
-| 8 | `GET /evidence` headline `line` and `caveat` | browser or the web Evidence page | the number and its cost, said together |
+| 8 | `GET /evidence` headline `line` and `caveat` | the web Dashboard, section 1 | the number and its cost, said together |
 | 9 | `POST /restore-check` summary | terminal: `python -m sim.cli restore` or curl | the lineman's question, answered |
 
 ## Don't show
