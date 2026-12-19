@@ -81,6 +81,8 @@ class Evening:
         self.last_warm: float | None = 0.0 if self.warm_seen.all() else None
         self.first_heat = np.full(n, np.nan)
         self.min_indoor = float(self.t_in.min())
+        self.dark_home_min = 0.0  # home-minutes without power after restoration (what a trip costs)
+        self.heat_kwh = 0.0  # heat delivered to homes: the service the evening exists for
 
         # Per-minute trace.
         n_min = self.steps // self.per_minute
@@ -151,6 +153,9 @@ class Evening:
             self.events.append({"type": "trip", "tMin": t_min, "reason": reason, "loadPct": round(load_pct, 1)})
 
         p = np.where(self.heater_on, s.heater_kw, 0.0)
+        self.heat_kwh += float(p.sum()) * self.dt_min / 60.0
+        if not self.power_on:
+            self.dark_home_min += s.n * self.dt_min
         self.first_heat[self.heater_on & np.isnan(self.first_heat)] = t_min
         self.x = home.step(self.x, self.disc, p, sc.temp_c)
         t_in = self.t_in
@@ -195,6 +200,9 @@ class Evening:
             "lastHomeWarmMin": None if self.last_warm is None else round(self.last_warm, 2),
             "maxWaitMin": round(float(waits[needed_heat].max()) if needed_heat.any() else 0.0, 2),
             "homesNeverWarm": int((~self.warm_seen).sum()),
+            "darkHomeMin": round(self.dark_home_min, 1),
+            "heatDeliveredKwh": round(self.heat_kwh, 1),
+            "homesNeverHeated": int((np.isnan(self.first_heat) & ~self.warm_seen).sum()),
         }
 
     def trace(self, upto_min: int | None = None) -> dict:
@@ -252,7 +260,8 @@ class Evening:
 
     _ARRAYS = ("x", "wants", "allowed", "heater_on", "deg_min", "warm_seen", "first_heat")
     _SCALARS = ("k", "power_on", "dark_until", "over150_run", "load_kw", "load_pct", "trips", "first_trip",
-                "peak_pct", "peak_hs", "over100", "over150", "lol", "last_warm", "min_indoor")
+                "peak_pct", "peak_hs", "over100", "over150", "lol", "last_warm", "min_indoor",
+                "dark_home_min", "heat_kwh")
 
     def snapshot(self) -> dict:
         """JSON-safe state. Events already handed out are not kept."""
@@ -268,7 +277,8 @@ class Evening:
         for name in cls._ARRAYS:
             setattr(ev, name, np.asarray(_dec(snap[name]), dtype=getattr(ev, name).dtype))
         for name in cls._SCALARS:
-            setattr(ev, name, _dec(snap[name]))
+            if name in snap:  # a run started before a metric existed keeps its default
+                setattr(ev, name, _dec(snap[name]))
         ev.xf = tx.TransformerState(*snap["xf"])
         for key, val in snap["tr"].items():
             ev.tr[key] = np.asarray(_dec(val), dtype=ev.tr[key].dtype)

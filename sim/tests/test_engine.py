@@ -217,3 +217,67 @@ def test_from_api_rejects_bad_numbers():
         with pytest.raises(ValueError):
             Scenario.from_api(bad)
     assert Scenario.from_api({"seed": "9", "tempC": -5}).seed == 9
+
+
+def test_dark_home_minutes_count_every_home_from_the_trip_to_the_end():
+    from sim.engine import simulate
+    from sim.feeder import Scenario, generate_street
+
+    sc = Scenario().clamped()
+    st = generate_street(sc)
+    m = simulate(st, sc, "uncontrolled").metrics
+    assert m["trips"] == 1
+    dt = sc.dt_s / 60.0
+    # dark from the step after the trip to the horizon, every home
+    expected = st.n * (sc.horizon_min - m["firstTripMin"] - dt)
+    assert abs(m["darkHomeMin"] - expected) <= st.n * dt
+    baari = simulate(st, sc, "baari").metrics
+    assert baari["trips"] == 0 and baari["darkHomeMin"] == 0.0
+
+
+def test_dark_minutes_stop_when_the_transformer_recloses():
+    from dataclasses import replace
+
+    from sim.engine import simulate
+    from sim.feeder import Scenario, generate_street
+
+    sc = replace(Scenario().clamped(), reclose_after_min=15.0)
+    st = generate_street(sc)
+    r = simulate(st, sc, "uncontrolled")
+    dt = sc.dt_s / 60.0
+    trips = [e["tMin"] for e in r.events if e["type"] == "trip"]
+    assert len(trips) == r.metrics["trips"] >= 2
+    # each trip is dark for 15 min, or until the evening ends
+    expected = sum(st.n * min(15.0, sc.horizon_min - t) for t in trips)
+    assert abs(r.metrics["darkHomeMin"] - expected) <= len(trips) * st.n * dt
+
+
+def test_heat_delivered_and_never_heated_are_consistent():
+    from sim.engine import Evening
+    from sim.feeder import Scenario, generate_street
+
+    sc = Scenario(adoption_pct=30).clamped()
+    st = generate_street(sc)
+    for policy in ("uncontrolled", "baari"):
+        ev, kwh = Evening(st, sc, policy), 0.0
+        while not ev.done:
+            ev.step()
+            kwh += float(st.heater_kw[ev.heater_on].sum()) * ev.dt_min / 60.0
+        m = ev.metrics()
+        assert abs(m["heatDeliveredKwh"] - kwh) < 0.1
+        assert 0 <= m["homesNeverHeated"] <= m["homesNeverWarm"] <= st.n
+
+
+def test_new_metrics_survive_live_snapshots():
+    import json
+
+    from sim.engine import Evening, simulate
+    from sim.feeder import Scenario, generate_street
+
+    sc = Scenario().clamped()
+    st = generate_street(sc)
+    ev = Evening(st, sc, "uncontrolled")
+    while not ev.done:
+        ev.run(max_steps=37)
+        ev = Evening.restore(st, sc, "uncontrolled", json.loads(json.dumps(ev.snapshot())))
+    assert ev.metrics() == simulate(st, sc, "uncontrolled").metrics

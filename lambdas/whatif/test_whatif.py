@@ -51,3 +51,20 @@ def test_named_scenario_rejects_fixed_overrides_and_unknown_names(tmp_path, monk
     _fixture_scenario(tmp_path, monkeypatch)
     assert handler({"body": json.dumps({"scenario": "srinagar-night", "tempC": 5})})["statusCode"] == 400
     assert handler({"body": json.dumps({"scenario": "nowhere"})})["statusCode"] == 400
+
+
+def test_restore_check_route():
+    res = handler({"routeKey": "POST /restore-check", "body": json.dumps({"seed": 7})})
+    assert res["statusCode"] == 200
+    body = json.loads(res["body"])
+    assert body["source"] == "sim"
+    assert set(body) >= {"verdict", "allAtOnce", "withBaari", "summary", "scenario"}
+    assert "policies" not in body
+    assert handler({"routeKey": "POST /restore-check", "body": "[]"})["statusCode"] == 400
+
+
+def test_restore_check_with_named_scenario_is_labelled(tmp_path, monkeypatch):
+    _fixture_scenario(tmp_path, monkeypatch)
+    body = json.loads(handler({"routeKey": "POST /restore-check",
+                               "body": json.dumps({"scenario": "srinagar-night"})})["body"])
+    assert body["provenance"] == "weather: Open-Meteo observed; homes and cut length: simulated"

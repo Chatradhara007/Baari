@@ -25,7 +25,7 @@ After a winter cut, every heater switches on at once (cold-load pickup) and the 
 | Service | Used for |
 |---|---|
 | Lambda (Python 3.12) + layer with `sim/` | what-if lab (4 policies per call), live-evening ticks, Telegram bot, evidence, report |
-| API Gateway (HTTP API) | `POST /whatif`, `POST /live/start`, `GET /runs/{id}`, `GET /evidence`, Telegram webhook |
+| API Gateway (HTTP API) | `POST /whatif`, `POST /restore-check`, `POST /live/start`, `GET /runs/{id}`, `GET /evidence`, Telegram webhook |
 | Step Functions | `RestoreDT` is the live clock: Init, then Tick every second (each tick advances the simulation), Finish. A failed run is marked `failed`. A second state machine runs the 1,000-seed study with a Distributed Map |
 | IoT Core | every tick publishes telemetry, events and status on MQTT topics (`docs/contracts.md`); an IoT rule stores events in DynamoDB |
 | DynamoDB | single table: runs, per-policy metrics, events (7-day TTL), real Telegram homes, study summaries |
@@ -42,6 +42,7 @@ pytest -q                         # model, policies, lambdas
 python -m sim.bench               # four policies on the default street, milliseconds
 python -m sim.cli summary         # the default evening as a table
 python -m sim.cli whatif          # the same as the /whatif response
+python -m sim.cli restore         # the lineman's restore check: all at once vs Baari (same as POST /restore-check)
 python -m sim.cli summary --scenario srinagar-night   # Srinagar's coldest observed December 2024 evening
 curl -X POST "$API/whatif" -H 'content-type: application/json' -d '{"tempC": -3, "cutHours": 3}'
 curl -X POST "$API/live/start" -H 'content-type: application/json' -d '{"timeScale": 120}'
@@ -58,12 +59,19 @@ seconds. The `demo` preset runs the same evening at 5x.
    ```bash
    curl -X POST "$API/live/start" -H 'content-type: application/json' -d '{"preset": "demo"}'
    ```
-   The 2-hour evening then takes 24 real minutes (one simulated step every 2 s).
+   The phone first gets "Power returns in about 30 real seconds, don't switch on yet" with a Hindi voice note
+   (the preset's 30 s lead). Then the 2-hour evening takes 24 real minutes (one simulated step every 2 s).
 3. Keep the dashboard and the phone in one shot. The grant message gives the turn length in real time,
    computed from the run: `turnSimMin / timeScale` (Baari rotates a turn after 20 simulated minutes, which is
    about 4 real minutes at 5x). Press [Switched on]; `/status` shows the place in the queue.
 4. Check `GET /runs/{runId}`: `timeScale` there is the speed the run really used. Every number on screen is
    simulated except the phone's own home, which is labelled `source: "real"`.
+
+## What a trip costs
+Waits and transformer ageing alone flatter a policy that trips: after a trip nobody waits and the cold oil
+ages nothing. So every run also reports `darkHomeMin` (home-minutes without power), `heatDeliveredKwh` and
+`homesNeverHeated`. Read them with `python -m sim.cli restore`, or `POST /restore-check`. At partial adoption Baari
+can leave some cooperating homes without a turn: homes that ignore turns take the headroom. That is shown, not hidden.
 
 ## How to read the evidence
 Use the 30% adoption row first: Baari still protects the transformer when only some homes follow it. At full adoption a plain round robin is as safe on trips, so read **trips together with minutes above rating and life lost**: round robin at partial adoption can avoid a trip while running the transformer above its rating for a long time.

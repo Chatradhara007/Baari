@@ -85,7 +85,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub baari-whatif-${Stage}
-      Description: POST /whatif - four policies on one simulated evening
+      Description: POST /whatif (four policies) and POST /restore-check (all at once vs Baari)
       CodeUri: ../lambdas/whatif/
       Handler: whatif.handler
       Events:
@@ -94,6 +94,12 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Path: /whatif
+            Method: POST
+        RestoreCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /restore-check
             Method: POST
 
   WhatIfLogs:
@@ -328,6 +334,14 @@ Resources:
             - Effect: Allow
               Action: states:ListExecutions
               Resource: !Ref RestoreDTStateMachine
+            - Effect: Allow
+              Action: iot:DescribeEndpoint
+              Resource: "*"
+            - Effect: Allow
+              Action: iot:Publish
+              Resource:
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/baari/dt/*
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/baari/run/*
       Events:
         Post:
           Type: HttpApi

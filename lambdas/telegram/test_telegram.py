@@ -194,3 +194,18 @@ def test_grant_from_a_demo_run_tells_the_phone_real_minutes(env):
     real = turn_length(ev)[0]
     assert real in tg.calls[-2][1]["text"]
     assert real == f"about {round(ev['turnSimMin'] / 5)} real minutes"
+
+
+def test_restore_soon_tells_the_home_to_wait_with_a_voice_note(env):
+    ddb, tg = env
+    hook(press(5, "band:DT-07:18"))
+    hid = bot.home_id_for(5)
+    res = notify.handler({"type": "restore_soon", "homeId": hid, "dtId": "DT-07", "source": "real",
+                          "world": "baari", "leadSeconds": 30, "timeScale": 5.0, "reason": "x"})
+    assert res == {"sent": True}
+    assert [m for m, _ in tg.calls][-2:] == ["sendMessage", "sendVoice"]
+    msg_text = tg.calls[-2][1]["text"]
+    assert "about 30 real seconds" in msg_text and "don't switch your heater on yet" in msg_text
+    assert "लगभग 30 सेकंड में" in msg_text
+    hook(text(5, "/status"))
+    assert "wait for your turn" in tg.calls[-1][1]["text"]

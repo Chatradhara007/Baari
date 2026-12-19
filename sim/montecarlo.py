@@ -28,7 +28,7 @@ METRIC_NAMES = (
     "peakPct", "overloadMin100", "overloadMin150", "trips", "firstTripMin",
     "peakHotSpotC", "lossOfLifeMin",
     "minIndoorC", "degreeMinBelowComfort", "worstHomeDegreeMin",
-    "lastHomeWarmMin", "maxWaitMin", "homesNeverWarm",
+    "lastHomeWarmMin", "maxWaitMin", "homesNeverWarm", "darkHomeMin", "heatDeliveredKwh", "homesNeverHeated",
 )
 
 
