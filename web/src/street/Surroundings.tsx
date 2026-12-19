@@ -106,7 +106,7 @@ function rowLots(rand: Rand, x0: number, x1: number, zFront: number, face: 1 | -
     if (rand() > skip) {
       out.push({ x: x + w / 2, z: zFront - (face * d) / 2 - face * range(rand, 0, 0.8), w, d, floors: rand() < 0.5 ? 2 : maxFloors, face });
     }
-    x += w + range(rand, 0, 0.4) + (rand() < 0.12 ? range(rand, 3, 6) : 0); // the odd gap or alley
+    x += w + range(rand, 0.7, 1.1) + (rand() < 0.12 ? range(rand, 3, 6) : 0); // eaves never cross; the odd gap or alley
   }
   return out;
 }
@@ -126,10 +126,12 @@ function neighbourhood(seed: number) {
   }
   // Blocks behind both rows, lanes between them, kept to 2 floors so the street stands out.
   for (const side of [-1, 1] as const) {
-    for (const zf of [18, 34, 50]) {
-      // back-to-back pairs: one row faces the lane in front of it, the next faces away
+    for (const zf of [18, 44, 70]) {
+      // Back-to-back pairs: one row faces the lane in front of it, the next faces the lane behind.
+      // Each row is at most 9.8 m deep, so a 20.5 m block keeps the two rows from overlapping
+      // (overlapping walls and roofs z-fight and flicker once the scene is lit).
       lots.push(...rowLots(rand, -140, 200, side * zf, side === 1 ? -1 : 1, 2, 0.15));
-      lots.push(...rowLots(rand, -140, 200, side * (zf + 10), side === 1 ? 1 : -1, 2, 0.2));
+      lots.push(...rowLots(rand, -140, 200, side * (zf + 20.5), side === 1 ? 1 : -1, 2, 0.2));
     }
   }
   const clear = lots.filter((l) => !inHeroView(l.x, l.z, Math.max(l.w, l.d) / 2));
@@ -142,7 +144,7 @@ function neighbourhood(seed: number) {
     walls.push(boxGeo(l.w, h, l.d, l.x, h / 2, l.z, WALLS[Math.floor(rand() * WALLS.length)]));
     roofs.push(gableRoof(l.w, l.d, range(rand, 2.2, 3.2), l.x, h, l.z, ROOFS[Math.floor(rand() * ROOFS.length)]));
     // Windows on the front, a few lit (other transformers have power tonight).
-    const zf = l.z + (l.face * l.d) / 2 + l.face * 0.03;
+    const zf = l.z + (l.face * l.d) / 2 + l.face * 0.06;
     const n = Math.max(2, Math.floor(l.w / 2.6));
     for (let f = 0; f < l.floors; f++) {
       for (let i = 0; i < n; i++) {
