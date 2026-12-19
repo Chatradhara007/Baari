@@ -3,6 +3,7 @@ import { API_BASE } from "../data/api";
 import { useFeed } from "../data/feed";
 import { DEFAULT_MOCK, useTelemetry } from "../data/store";
 import { btn, muted, panel, TONE } from "./panel";
+import { C } from "./theme";
 
 export function FeedBadge({ floating = false }: { floating?: boolean }) {
   const { mode, reason, runId, run, starting, error, goLive, connection } = useFeed();
@@ -32,7 +33,7 @@ export function FeedBadge({ floating = false }: { floating?: boolean }) {
         onClick={() => void goLive()}
         disabled={!canGo}
         title={API_BASE ? "Start a new simulated run on AWS (POST /live/start)" : "VITE_API_BASE is not set"}
-        style={{ ...btn(), color: canGo ? "#0e1820" : "#C9CDD3", background: canGo ? "#30A46C" : "transparent", border: 0, opacity: canGo ? 1 : 0.6, cursor: canGo ? "pointer" : "default" }}
+        style={{ ...btn(), color: canGo ? "#0e1820" : C.body, background: canGo ? "#30A46C" : "transparent", border: 0, opacity: canGo ? 1 : 0.6, cursor: canGo ? "pointer" : "default" }}
       >
         {starting ? "Starting…" : running ? "Running…" : "Go live"}
       </button>
@@ -43,7 +44,7 @@ export function FeedBadge({ floating = false }: { floating?: boolean }) {
       )}
       {connection === "offline" && mode === "live" && <div style={{ color: TONE.warn, width: "100%" }}>reconnecting…</div>}
       {error && (
-        <div role="alert" style={{ color: "#FF9592", width: "100%" }}>
+        <div role="alert" style={{ color: C.bad, width: "100%" }}>
           {error}
         </div>
       )}

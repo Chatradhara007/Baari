@@ -3,6 +3,7 @@ import { DEBUG } from "./debug";
 import { btn, panel, segTrack } from "./panel";
 import { useUi, type View } from "./uiStore";
 import { NAV_H } from "./SiteNav";
+import { C } from "./theme";
 
 const LABEL: Record<View, string> = { hero: "Street", aerial: "Aerial plan", tx: "Transformer", free: "Free look" };
 const VIEWS: View[] = DEBUG ? ["hero", "aerial", "tx", "free"] : ["hero", "tx", "free"];
@@ -12,7 +13,7 @@ export function ViewBar() {
   const { setView, reset, capture, setStory } = useUi.getState();
   return (
     <div data-testid="viewbar" style={{ ...panel, position: "fixed", top: NAV_H + 12, right: 12, display: "flex", gap: 8, alignItems: "center", padding: 6 }}>
-      <span style={{ fontSize: 12, color: "#8A9099", paddingLeft: 4 }}>Camera</span>
+      <span style={{ fontSize: 12, color: C.muted, paddingLeft: 4 }}>Camera</span>
       <div style={segTrack}>
         {VIEWS.map((v) => (
           <button key={v} style={btn(view === v ? "on" : "off")} onClick={() => setView(v)} data-view={v}>
@@ -30,7 +31,7 @@ export function ViewBar() {
           </button>
         </>
       )}
-      <span style={{ width: 1, alignSelf: "stretch", background: "rgba(230,237,243,0.12)" }} />
+      <span style={{ width: 1, alignSelf: "stretch", background: "rgba(27,36,51,0.14)" }} />
       <button style={btn()} onClick={() => setStory(true)} data-testid="story-button" title="Watch the five-step story again">
         ▶ Back to the story
       </button>

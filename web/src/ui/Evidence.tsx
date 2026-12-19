@@ -10,6 +10,7 @@ import { WORLDS, type World } from "../data/telemetry";
 import { muted, panel, POLICY_COLOR, swatch } from "./panel";
 import { fmt, PolicyBars } from "./PolicyBars";
 import { Validation } from "./Validation";
+import { C } from "./theme";
 
 /** The adoption level shown first. */
 export const LEAD_ADOPTION = "30";
@@ -41,10 +42,10 @@ export function Evidence() {
           ← Street
         </a>
       </nav>
-      <h1 style={{ fontSize: 18, margin: "0 0 4px", color: "#E7E9EC" }}>Evidence</h1>
+      <h1 style={{ fontSize: 18, margin: "0 0 4px", color: C.ink }}>Evidence</h1>
       {status.kind === "loading" && <div role="status">Loading the study from {API_BASE ?? "(VITE_API_BASE not set)"}/evidence…</div>}
       {status.kind === "error" && (
-        <div role="alert" data-testid="evidence-error" style={{ color: "#FF9592" }}>
+        <div role="alert" data-testid="evidence-error" style={{ color: C.bad }}>
           Could not load the evidence: {status.message}
         </div>
       )}
@@ -99,7 +100,7 @@ export function Study({ ev }: { ev: EvidenceData }) {
           </div>
         </section>
       ) : (
-        <div role="alert" style={{ color: "#FF9592" }}>
+        <div role="alert" style={{ color: C.bad }}>
           The study has no {LEAD_ADOPTION} % adoption level.
         </div>
       )}
@@ -157,7 +158,7 @@ function LeadTable({ table }: { table: EvidenceTable }) {
               const best = lowest(table, m.key).has(w);
               return (
                 <td key={m.key} data-metric={m.key} style={{ ...td, textAlign: "right" }}>
-                  <span style={{ fontWeight: best ? 700 : 400, color: best ? "#E7E9EC" : undefined }}>{fmt(s?.mean ?? null, m.digits)}</span>
+                  <span style={{ fontWeight: best ? 700 : 400, color: best ? C.ink : undefined }}>{fmt(s?.mean ?? null, m.digits)}</span>
                   {best && <span style={muted}> lowest</span>}
                   <div style={{ ...muted, fontSize: 11 }}>
                     {fmt(s?.p05 ?? null, m.digits)}–{fmt(s?.p95 ?? null, m.digits)}
@@ -177,7 +178,7 @@ function ByAdoption({ metric, rows }: { metric: MetricKey; rows: { key: string; 
   const worlds = WORLDS.filter((w) => rows.some((r) => r.table[w]));
   return (
     <div style={{ ...panel, padding: 10 }}>
-      <div style={{ marginBottom: 4, color: "#E7E9EC" }}>
+      <div style={{ marginBottom: 4, color: C.ink }}>
         {m.label}
         {m.unit && <span style={muted}> ({m.unit}, mean)</span>}
       </div>
@@ -197,13 +198,13 @@ function ByAdoption({ metric, rows }: { metric: MetricKey; rows: { key: string; 
           {rows.map((r) => {
             const best = lowest(r.table, metric);
             return (
-              <tr key={r.key} data-adoption={r.key} style={r.key === LEAD_ADOPTION ? { background: "rgba(230,237,243,0.07)" } : undefined}>
+              <tr key={r.key} data-adoption={r.key} style={r.key === LEAD_ADOPTION ? { background: "rgba(27,36,51,0.084)" } : undefined}>
                 <td style={td}>
                   {r.label}
                   {r.n !== null && <span style={muted}> · n {r.n}</span>}
                 </td>
                 {worlds.map((w) => (
-                  <td key={w} style={{ ...td, textAlign: "right", fontWeight: best.has(w) ? 700 : 400, color: best.has(w) ? "#E7E9EC" : undefined }}>
+                  <td key={w} style={{ ...td, textAlign: "right", fontWeight: best.has(w) ? 700 : 400, color: best.has(w) ? C.ink : undefined }}>
                     {fmt(r.table[w]?.[metric]?.mean ?? null, m.digits)}
                   </td>
                 ))}
@@ -221,15 +222,15 @@ const page: React.CSSProperties = {
   userSelect: "text",
   border: 0,
   borderRadius: 0,
-  background: "#0b1218",
+  background: C.cardHi,
   height: "100vh",
   overflow: "auto",
   boxSizing: "border-box",
   padding: "20px 24px",
   fontSize: 13,
 };
-const link: React.CSSProperties = { color: "#C9CDD3" };
-const h2: React.CSSProperties = { fontSize: 14, fontWeight: 600, margin: "0 0 8px", color: "#E7E9EC" };
+const link: React.CSSProperties = { color: C.body };
+const h2: React.CSSProperties = { fontSize: 14, fontWeight: 600, margin: "0 0 8px", color: C.ink };
 const tbl: React.CSSProperties = { borderCollapse: "collapse" };
-const th: React.CSSProperties = { fontWeight: 400, color: "#8A9099", padding: "3px 8px", borderBottom: "1px solid rgba(230,237,243,0.15)", whiteSpace: "nowrap" };
+const th: React.CSSProperties = { fontWeight: 400, color: C.muted, padding: "3px 8px", borderBottom: "1px solid rgba(27,36,51,0.18)", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "4px 8px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", verticalAlign: "top" };

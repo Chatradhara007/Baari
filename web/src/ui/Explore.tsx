@@ -11,6 +11,7 @@ import { FeedBadge } from "./FeedBadge";
 import { MeterBody } from "./Story";
 import { useUi } from "./uiStore";
 import { NAV_H } from "./SiteNav";
+import { C } from "./theme";
 
 const WORLD_TABS = [
   { world: "uncontrolled", label: "Today: everyone at once" },
@@ -45,7 +46,7 @@ export function Explore() {
   return (
     <div data-testid="hud" data-status={status} style={{ ...panel, position: "fixed", top: NAV_H + 12, left: 12, width: 300, padding: "12px 14px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <b style={{ fontSize: 15, color: "#E7E9EC" }}>Explore the street</b>
+        <b style={{ fontSize: 15, color: C.ink }}>Explore the street</b>
         <span style={{ ...muted, fontSize: 12 }}>{recording?.source === "real" ? "real" : "simulated"}</span>
       </div>
       <div style={{ ...segTrack, display: "flex", marginTop: 10 }} role="tablist" aria-label="Which evening">
@@ -68,7 +69,7 @@ export function Explore() {
         <MeterBody frame={frame} world={world} homes={frame?.homes.length ?? 0} smoke={false} />
       </div>
 
-      <div style={{ borderTop: "1px solid rgba(230,237,243,0.1)", marginTop: 10, paddingTop: 10 }}>
+      <div style={{ borderTop: "1px solid rgba(27,36,51,0.12)", marginTop: 10, paddingTop: 10 }}>
         {!ready ? (
           <div style={muted}>{status === "error" ? `Could not load the evening: ${error}` : "Loading the evening…"}</div>
         ) : (
@@ -77,7 +78,7 @@ export function Explore() {
               <button onClick={toggle} style={{ ...btn("primary"), width: 34, padding: "4px 0" }} aria-label={playing ? "Pause" : "Play"} title="Space">
                 {playing ? "❚❚" : "▶"}
               </button>
-              <span style={{ flex: 1, color: "#E7E9EC" }}>{when}</span>
+              <span style={{ flex: 1, color: C.ink }}>{when}</span>
             </div>
             <input
               type="range"
@@ -103,7 +104,7 @@ export function Explore() {
         )}
       </div>
 
-      <div style={{ borderTop: "1px solid rgba(230,237,243,0.1)", marginTop: 10, paddingTop: 10 }}>
+      <div style={{ borderTop: "1px solid rgba(27,36,51,0.12)", marginTop: 10, paddingTop: 10 }}>
         <FeedBadge />
       </div>
     </div>

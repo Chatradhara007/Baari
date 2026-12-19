@@ -23,9 +23,9 @@ const NAME: Record<LabPolicy, string> = { uncontrolled: "Today: everyone at once
 const SHORT: Record<LabPolicy, string> = { uncontrolled: "Today", baari: "Baari", baari_fallback: "Fallback only" };
 
 const HEAT = "#FFB45C"; // a heater running: a state, not a series
-const GRID = "#2A2E35";
-const BAD = "#FF6369";
-const GOOD = "#3DD68C";
+const GRID = "#E3DED2";
+const BAD = C.bad;
+const GOOD = C.good;
 
 type Phase = "idle" | "cut" | "running" | "done";
 const STREETS = {
@@ -338,7 +338,7 @@ function Slider(p: { label: string; unit: string; min: number; max: number; step
 
 function Seg<T extends string | number>({ options, value, onChange }: { options: { v: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div style={{ display: "flex", gap: 2, padding: 2, background: "rgba(255,255,255,0.05)", border: `1px solid ${C.border}`, borderRadius: 10 }}>
+    <div style={{ display: "flex", gap: 2, padding: 2, background: "rgba(27,36,51,0.05)", border: `1px solid ${C.border}`, borderRadius: 10 }}>
       {options.map((o) => (
         <button
           key={String(o.v)}
@@ -352,7 +352,7 @@ function Seg<T extends string | number>({ options, value, onChange }: { options:
             borderRadius: 8,
             border: "none",
             cursor: "pointer",
-            color: o.v === value ? C.bg : "#D6D9DE",
+            color: o.v === value ? C.bg : C.ink,
             background: o.v === value ? C.ink : "transparent",
           }}
         >
@@ -452,7 +452,7 @@ function StreetPanel(p: { policy: "uncontrolled" | "baari"; run: LabRun | null; 
         <span style={{ flex: 1 }} />
         {dark ? <b style={{ color: BAD, fontSize: 13 }}>{phase === "cut" ? "Power cut" : "Tripped · street dark"}</b> : live ? <span style={{ ...muted, fontSize: 13 }}>{counts.h} heating · {counts.w} waiting</span> : null}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", margin: "10px 0", maxHeight: 220 }} role="img" aria-label={`${NAME[p.policy]}: houses`}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", margin: "10px 0", maxHeight: 220, background: C.night, borderRadius: 8 }} role="img" aria-label={`${NAME[p.policy]}: houses`}>
         {Array.from({ length: n }, (_, i) => {
           const ch = states[i] ?? "o";
           const x = (i % cols) * cell;
@@ -488,9 +488,9 @@ function House(p: { x: number; y: number; size: number; state: string; p0: boole
       {p.state === "h" && <rect x={p.x + s / 2 - w * 0.22} y={bodyTop + bodyH * 0.22} width={w * 0.44} height={bodyH * 0.45} fill={HEAT} opacity={0.35} filter="blur(3px)" />}
       {p.p0 && (
         <g>
-          <circle cx={p.x + s - pad} cy={bodyTop + 2} r={p.big ? 8 : 4.5} fill={p.p0On ? GOOD : BAD} stroke={C.bg} strokeWidth={1.5} />
+          <circle cx={p.x + s - pad} cy={bodyTop + 2} r={p.big ? 8 : 4.5} fill={p.p0On ? GOOD : BAD} stroke={C.night} strokeWidth={1.5} />
           {p.big && (
-            <text x={p.x + s - pad} y={bodyTop + 5} textAnchor="middle" fontSize={8} fontWeight={700} fill={C.bg}>
+            <text x={p.x + s - pad} y={bodyTop + 5} textAnchor="middle" fontSize={8} fontWeight={700} fill="#FFFFFF">
               O₂
             </text>
           )}
@@ -733,12 +733,12 @@ function Assumptions() {
 // ---------------------------------------------------------------- styles
 
 const scroller: CSSProperties = { height: "100%", overflowY: "auto", background: C.bg };
-const page: CSSProperties = { color: "#C9CDD3", font: `13px/1.5 ${FONT.text}`, padding: "28px 24px 48px", boxSizing: "border-box", maxWidth: 1440, margin: "0 auto" };
-const navBtn = (primary: boolean): CSSProperties => ({ color: primary ? C.bg : C.ink, background: primary ? C.ink : "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "8px 14px", textDecoration: "none", fontWeight: 600, fontSize: 13 });
+const page: CSSProperties = { color: C.body, font: `13px/1.5 ${FONT.text}`, padding: "28px 24px 48px", boxSizing: "border-box", maxWidth: 1440, margin: "0 auto" };
+const navBtn = (primary: boolean): CSSProperties => ({ color: primary ? "#FFFFFF" : C.ink, background: primary ? C.accent : "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "8px 14px", textDecoration: "none", fontWeight: 600, fontSize: 13 });
 const card: CSSProperties = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: "12px 14px" };
 const muted: CSSProperties = { color: C.muted };
 const tag: CSSProperties = { fontSize: 11, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 999, padding: "1px 8px" };
 const th: CSSProperties = { textAlign: "left", fontWeight: 500, color: C.muted, padding: "4px 6px", borderBottom: `1px solid ${C.border}` };
 const td: CSSProperties = { padding: "4px 6px", borderBottom: `1px solid ${GRID}`, color: C.muted };
-const smallBtn: CSSProperties = { font: "inherit", fontSize: 13, color: "#D6D9DE", background: "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "6px 10px", cursor: "pointer" };
-const bigBtn = (color: string): CSSProperties => ({ font: `600 15px/1.2 ${FONT.text}`, color: C.bg, background: color, border: "none", borderRadius: 10, padding: "12px 14px", cursor: "pointer", width: "100%" });
+const smallBtn: CSSProperties = { font: "inherit", fontSize: 13, color: C.ink, background: "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "6px 10px", cursor: "pointer" };
+const bigBtn = (color: string): CSSProperties => ({ font: `600 15px/1.2 ${FONT.text}`, color: "#FFFFFF", background: color, border: "none", borderRadius: 10, padding: "12px 14px", cursor: "pointer", width: "100%" });

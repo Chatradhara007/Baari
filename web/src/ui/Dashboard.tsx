@@ -34,13 +34,13 @@ import { NAV_H, SiteNav } from "./SiteNav";
 
 const INK = C.ink;
 const MUTED = C.muted;
-const GRID = "#2A2E35";
+const GRID = "#E3DED2";
 const CARD = C.card;
 const LINE_BORDER = `1px solid ${C.border}`;
 /** Warning tone for costs: not the stagger amber, which is a series colour. */
-const COST = "#E8C468";
-const GOOD = "#3DD68C";
-const BAD = "#FF6369";
+const COST = "#9A6200";
+const GOOD = C.good;
+const BAD = C.bad;
 
 const NAME: Record<World, string> = { uncontrolled: "Everyone at once", stagger: "Stagger", roundrobin: "Round robin", baari: "Baari" };
 const DASHED: Record<World, boolean> = { uncontrolled: false, stagger: true, roundrobin: true, baari: false };
@@ -621,7 +621,7 @@ interface TipProps {
 function ChartTip({ active, label, payload, unit, digits = 0, xLabel }: TipProps) {
   if (!active || !payload?.length || label === undefined) return null;
   return (
-    <div style={{ background: "#0B1218", border: LINE_BORDER, borderRadius: 6, padding: "6px 8px", fontSize: 12, color: INK }}>
+    <div style={{ background: C.cardHi, border: LINE_BORDER, borderRadius: 6, padding: "6px 8px", fontSize: 12, color: INK }}>
       <div style={{ color: MUTED, marginBottom: 4 }}>{xLabel(label)}</div>
       {payload.map((p) => (
         <div key={p.dataKey} style={{ display: "flex", gap: 12, justifyContent: "space-between" }}>
@@ -642,7 +642,7 @@ function ChartTip({ active, label, payload, unit, digits = 0, xLabel }: TipProps
 const scroller: CSSProperties = {
   height: "100vh",
   overflowY: "auto",
-  background: `radial-gradient(1200px 500px at 70% -10%, #1C1F24 0%, rgba(28,31,36,0) 70%), ${C.bg}`,
+  background: `radial-gradient(1200px 500px at 70% -10%, #FFFFFF 0%, rgba(255,255,255,0) 70%), ${C.bg}`,
 };
 const groupHead: CSSProperties = { font: `600 13px/1 ${FONT.text}`, color: MUTED, textTransform: "uppercase", letterSpacing: 0.8, margin: "22px 0 10px" };
 const page: CSSProperties = {
@@ -660,7 +660,7 @@ const tabBar: CSSProperties = {
   overflowX: "auto",
   margin: "20px 0 0",
   padding: "10px 0",
-  background: "rgba(20,22,26,0.92)",
+  background: "rgba(244,241,234,0.92)",
   backdropFilter: "blur(8px)",
   borderBottom: `1px solid ${C.border}`,
 };
@@ -676,8 +676,8 @@ const tabStyle = (on: boolean): CSSProperties => ({
   whiteSpace: "nowrap",
 });
 const stepBtn = (primary: boolean): CSSProperties => ({
-  color: primary ? C.bg : INK,
-  background: primary ? INK : "transparent",
+  color: primary ? "#FFFFFF" : INK,
+  background: primary ? C.accent : "transparent",
   border: LINE_BORDER,
   borderRadius: 8,
   padding: "8px 14px",
@@ -689,7 +689,7 @@ const card: CSSProperties = {
   border: LINE_BORDER,
   borderRadius: 14,
   padding: 18,
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
+  boxShadow: "0 1px 2px rgba(27,36,51,0.06)",
 };
 const th: CSSProperties = { fontWeight: 400, padding: "0 0 6px 8px", whiteSpace: "nowrap" };
 const td: CSSProperties = { padding: "6px 0 6px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums" };

@@ -31,14 +31,14 @@ export function SiteNav({ active, overlay = false }: { active: Section | null; o
         alignItems: "center",
         gap: 28,
         padding: "0 24px",
-        background: overlay ? "linear-gradient(180deg, rgba(20,22,26,0.92), rgba(20,22,26,0.6))" : C.bg,
+        background: overlay ? C.glass : C.bg,
         borderBottom: `1px solid ${C.border}`,
         backdropFilter: overlay ? "blur(8px)" : undefined,
         font: `14px/1 ${FONT.text}`,
       }}
     >
       <a href="#" style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none" }} aria-label="Baari home">
-        <span style={{ font: `600 22px/1 ${FONT.display}`, color: C.ink }}>Baari</span>
+        <span style={{ font: `700 21px/1 ${FONT.display}`, color: C.ink }}>Baari</span>
         <span style={{ width: 6, height: 6, borderRadius: 3, background: C.accent }} />
       </a>
       <nav style={{ display: "flex", gap: 4, height: "100%" }}>

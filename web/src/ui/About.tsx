@@ -38,7 +38,7 @@ export function About() {
   return (
     <div style={{ height: "100%", overflowY: "auto", background: C.bg }}>
       <SiteNav active="about" />
-      <main style={{ maxWidth: 920, margin: "0 auto", padding: "32px 24px 64px", color: "#C9CDD3", font: `14px/1.6 ${FONT.text}` }}>
+      <main style={{ maxWidth: 920, margin: "0 auto", padding: "32px 24px 64px", color: C.body, font: `14px/1.6 ${FONT.text}` }}>
         <h1 style={{ font: `700 34px/1.15 ${FONT.display}`, color: C.ink, margin: 0, letterSpacing: -0.4 }}>How it's built</h1>
         <p style={{ color: C.muted, margin: "8px 0 0", maxWidth: 680 }}>
           Baari was designed as a 12 V model street with smart plugs and a pole unit. For this entry, every part of it runs as software on
@@ -112,8 +112,8 @@ function Table({ head, rows }: { head: [string, string]; rows: [string, string][
 
 const cell: CSSProperties = { padding: "10px 14px", borderTop: `1px solid ${C.border}`, verticalAlign: "top" };
 const btn = (primary: boolean): CSSProperties => ({
-  color: primary ? C.bg : C.ink,
-  background: primary ? C.ink : "transparent",
+  color: primary ? "#FFFFFF" : C.ink,
+  background: primary ? C.accent : "transparent",
   border: `1px solid ${C.borderHi}`,
   borderRadius: 9,
   padding: "8px 14px",

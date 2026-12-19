@@ -10,6 +10,7 @@ import { useTelemetry } from "../data/store";
 import { WORLDS } from "../data/telemetry";
 import { muted, panel, POLICY_COLOR } from "./panel";
 import { fmt, PolicyBars } from "./PolicyBars";
+import { C } from "./theme";
 
 const FIELDS: { key: keyof WhatifRequest; label: string; unit: string }[] = [
   { key: "tempC", label: "outside", unit: "°C" },
@@ -76,7 +77,7 @@ export function WhatIf() {
   return (
     <div data-testid="whatif" data-status={status.kind} style={{ ...panel, ...pos, width: "min(600px, calc(100vw - 290px))", maxHeight: "max(260px, calc(100vh - 480px))", overflow: "auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-        <b style={{ color: "#E7E9EC" }}>What if · four ways to restore one evening</b>
+        <b style={{ color: C.ink }}>What if · four ways to restore one evening</b>
         <button onClick={() => setOpen(false)} style={closeBtn} aria-label="Close">
           ×
         </button>
@@ -110,7 +111,7 @@ export function WhatIf() {
       </form>
       <div style={{ ...muted, marginTop: 6, fontSize: 12 }} title={`POST ${API_BASE ?? "(VITE_API_BASE not set)"}/whatif`}>
         Runs the simulation on AWS. The 3D street keeps playing its recorded evening. For the lineman's check, open the{" "}
-        <a href="#dashboard/check" style={{ color: "#C9CDD3" }}>
+        <a href="#dashboard/check" style={{ color: C.body }}>
           Dashboard
         </a>
         .
@@ -122,7 +123,7 @@ export function WhatIf() {
         </div>
       )}
       {status.kind === "error" && (
-        <div role="alert" data-testid="whatif-error" style={{ marginTop: 10, color: "#FF9592" }}>
+        <div role="alert" data-testid="whatif-error" style={{ marginTop: 10, color: C.bad }}>
           Could not run the what-if: {status.message}
         </div>
       )}
@@ -179,21 +180,21 @@ const pos: React.CSSProperties = { position: "fixed", left: 12, bottom: 12 };
 const input: React.CSSProperties = {
   width: 72,
   font: "inherit",
-  color: "#E7E9EC",
-  background: "rgba(230,237,243,0.06)",
-  border: "1px solid rgba(230,237,243,0.25)",
+  color: C.ink,
+  background: "rgba(27,36,51,0.072)",
+  border: "1px solid rgba(27,36,51,0.3)",
   borderRadius: 4,
   padding: "2px 4px",
 };
 const runBtn = (enabled: boolean): React.CSSProperties => ({
   font: "inherit",
-  color: "#0e1820",
-  background: enabled ? "#E7E9EC" : "#8A9099",
+  color: "#FFFFFF",
+  background: enabled ? C.ink : C.muted,
   border: 0,
   borderRadius: 4,
   padding: "4px 12px",
   cursor: enabled ? "pointer" : "default",
 });
-const closeBtn: React.CSSProperties = { font: "inherit", color: "#C9CDD3", background: "none", border: 0, cursor: "pointer" };
-const th: React.CSSProperties = { fontWeight: 400, color: "#8A9099", padding: "2px 4px", borderBottom: "1px solid rgba(230,237,243,0.15)", whiteSpace: "nowrap" };
+const closeBtn: React.CSSProperties = { font: "inherit", color: C.body, background: "none", border: 0, cursor: "pointer" };
+const th: React.CSSProperties = { fontWeight: 400, color: C.muted, padding: "2px 4px", borderBottom: "1px solid rgba(27,36,51,0.18)", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "2px 4px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };

@@ -1,29 +1,37 @@
 /**
- * One theme for every page, "control room": neutral graphite greys like a grid operator's console, where
- * colour is kept for state (heater on, waiting, trip, the policies) and one amber accent marks the brand
- * and the main action. Plain bold sans for headings, mono for numbers. Data colours are not here:
- * the policy colours are fixed by CLAUDE.md (panel.ts POLICY_COLOR) and status tones live with
- * the charts that use them.
+ * One theme for every page, "field report": warm paper, navy ink and one burnt-orange accent, like a
+ * printed engineering field report. Colour is kept for state (heater on, waiting, trip, the policies);
+ * the accent marks the brand and the main action only. Grotesk headings, Inter text, mono numbers.
+ * The 3D street and the house drawings stay at night: they sit framed on the paper like photographs.
+ * Data colours are not here: the policy colours are fixed by CLAUDE.md (panel.ts POLICY_COLOR) and
+ * status tones live with the charts that use them.
  */
 export const FONT = {
   text: '"Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif',
-  /** Headings: the same sans, bold and tight (no display serif). */
-  display: '"Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif',
+  /** Headings. */
+  display: '"Space Grotesk", "Inter Variable", system-ui, sans-serif',
   mono: '"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace',
 } as const;
 
 export const C = {
-  bg: "#14161A",
-  bgRaise: "#181B20",
-  card: "#1C1F24",
-  cardHi: "#23272D",
-  glass: "rgba(20, 22, 26, 0.88)",
-  border: "rgba(255, 255, 255, 0.08)",
-  borderHi: "rgba(255, 255, 255, 0.16)",
-  ink: "#E7E9EC",
-  muted: "#9BA1AA",
-  faint: "#6B717A",
-  /** Brand accent (amber): wordmark dot, eyebrows, the main action, focus. Never a data series. */
-  accent: "#F2A33A",
-  link: "#F2B866",
+  bg: "#F4F1EA",
+  bgRaise: "#EFEBE2",
+  card: "#FBF9F4",
+  cardHi: "#FFFFFF",
+  glass: "rgba(251, 249, 244, 0.985)",
+  border: "rgba(27, 36, 51, 0.13)",
+  borderHi: "rgba(27, 36, 51, 0.28)",
+  ink: "#1B2433",
+  /** Body copy, a step softer than headings. */
+  body: "#343C4B",
+  muted: "#5A6272",
+  faint: "#878C95",
+  /** Brand accent (burnt orange): wordmark, eyebrows, the main action, focus. Never a data series. */
+  accent: "#C2560F",
+  link: "#A84A0C",
+  /** Text and marks for good and bad outcomes on paper (darker steps of the policy green and red). */
+  good: "#1F7F4C",
+  bad: "#C2363C",
+  /** Night inset behind the drawn houses. */
+  night: "#161A20",
 } as const;

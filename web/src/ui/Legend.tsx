@@ -3,6 +3,7 @@ import { useState } from "react";
 import { LOAD_COLORS, WIRE_IDLE } from "../street/Infra";
 import { WINDOW_HEX } from "../street/Live";
 import { muted, panel, swatch } from "./panel";
+import { C } from "./theme";
 
 const bar = (color: string): React.CSSProperties => ({ display: "block", height: 4, borderRadius: 2, background: color, marginBottom: 3 });
 const head: React.CSSProperties = { ...muted, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.6, marginTop: 10, marginBottom: 4 };
@@ -14,7 +15,7 @@ export function Legend() {
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        style={{ all: "unset", display: "flex", width: "100%", justifyContent: "space-between", cursor: "pointer", color: "#E7E9EC", fontWeight: 600 }}
+        style={{ all: "unset", display: "flex", width: "100%", justifyContent: "space-between", cursor: "pointer", color: C.ink, fontWeight: 600 }}
       >
         What the colours mean
         <span style={muted}>{open ? "▾" : "▸"}</span>
