@@ -99,21 +99,22 @@ class RoundRobin:
 
 
 class Baari:
-    """Closed-loop headroom, coldest-first with fairness credits and a minimum on-time.
+    """Closed-loop headroom, coldest-first with fairness credits.
 
     - Limit: 90% of rating, derated linearly to 70% as hot-spot goes from 98 to 120 degC.
     - Budget for grants = limit - (measured load - load of granted heaters that are running).
     - Rank waiting homes by comfort deficit + wait credit - delivered-heat debit; grant first-fit.
-    - A grant lasts until the home is warm (above its band), at least `min_on_min`, and is rotated
-      after `max_on_min` if a colder home is waiting.
-    - If the meter shows overload (people ignoring turns), the newest grants are revoked.
+    - A grant lasts until the home is warm (above its band), and is rotated after `max_on_min`
+      if a colder home is waiting. There is no minimum on-time: a home that warms early is
+      released early, and safety comes first.
+    - If the meter shows overload (people ignoring turns), the newest grants are revoked, however
+      recently they were given.
 
     A grant event carries `turnSimMin = max_on_min`: with homes still cold, turns end by rotation,
     so that is the usual length of one turn in simulated minutes.
     """
 
     name = "baari"
-    min_on_min = 10.0
     max_on_min = 20.0
     wait_weight = 0.15     # degC of priority per minute waited
     heat_weight = 1.0      # degC of priority removed per kWh delivered

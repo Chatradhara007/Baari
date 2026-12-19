@@ -76,22 +76,31 @@ def build_facts(summary: dict, policies: dict, events: list[dict]) -> dict:
 
 
 def template_report(f: dict) -> str:
-    today, baari = f["worlds"].get("uncontrolled", {}), f["worlds"].get("baari", {})
-    trip = (f"Without turns the transformer tripped at minute {today.get('firstTripMinute')} "
-            f"(peak {today.get('peakLoadPct')}%).") if today.get("trips") else \
-        f"Without turns the load peaked at {today.get('peakLoadPct')}%."
-    trip_hi = (f"बारी के बिना ट्रांसफ़ॉर्मर मिनट {today.get('firstTripMinute')} पर ट्रिप हुआ "
-               f"(अधिकतम {today.get('peakLoadPct')}%)।") if today.get("trips") else \
-        f"बारी के बिना लोड {today.get('peakLoadPct')}% तक गया।"
+    today, baari = f["worlds"].get("uncontrolled", {}), f["worlds"].get("baari")
+    if today:
+        trip = (f"Without turns the transformer tripped at minute {today.get('firstTripMinute')} "
+                f"(peak {today.get('peakLoadPct')}%).") if today.get("trips") else \
+            f"Without turns the load peaked at {today.get('peakLoadPct')}%."
+        trip_hi = (f"बारी के बिना ट्रांसफ़ॉर्मर मिनट {today.get('firstTripMinute')} पर ट्रिप हुआ "
+                   f"(अधिकतम {today.get('peakLoadPct')}%)।") if today.get("trips") else \
+            f"बारी के बिना लोड {today.get('peakLoadPct')}% तक गया।"
+    else:
+        trip, trip_hi = "This run had no uncontrolled world.", "इस रन में बिना-बारी वाली दुनिया नहीं थी।"
+    if baari:
+        with_b = [f"With Baari: peak {baari.get('peakLoadPct')}%, {baari.get('trips')} trips, "
+                  f"{baari.get('grants')} turns given.",
+                  f"Coldest home {baari.get('coldestIndoorC')} °C; longest wait {baari.get('longestWaitMin')} min."]
+        with_b_hi = [f"Baari के साथ: अधिकतम {baari.get('peakLoadPct')}%, {baari.get('trips')} ट्रिप, "
+                     f"{baari.get('grants')} बारियाँ दी गईं।",
+                     f"सबसे ठंडा घर {baari.get('coldestIndoorC')} °C; "
+                     f"सबसे लंबा इंतज़ार {baari.get('longestWaitMin')} मिनट।"]
+    else:
+        with_b, with_b_hi = ["This run had no Baari world."], ["इस रन में Baari वाली दुनिया नहीं थी।"]
     return "\n".join([
         f"DT-07 (simulated feeder): power returned after {f['cutHours']} h at {f['outsideC']} °C for {f['homes']} homes.",
-        trip,
-        f"With Baari: peak {baari.get('peakLoadPct')}%, {baari.get('trips')} trips, {baari.get('grants')} turns given.",
-        f"Coldest home {baari.get('coldestIndoorC')} °C; longest wait {baari.get('longestWaitMin')} min.",
+        trip, *with_b,
         f"DT-07 (सिम्युलेटेड फ़ीडर): {f['cutHours']} घंटे बाद {f['outsideC']} °C पर {f['homes']} घरों की बिजली लौटी।",
-        trip_hi,
-        f"Baari के साथ: अधिकतम {baari.get('peakLoadPct')}%, {baari.get('trips')} ट्रिप, {baari.get('grants')} बारियाँ दी गईं।",
-        f"सबसे ठंडा घर {baari.get('coldestIndoorC')} °C; सबसे लंबा इंतज़ार {baari.get('longestWaitMin')} मिनट।",
+        trip_hi, *with_b_hi,
     ])
 
 
