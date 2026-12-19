@@ -1,50 +1,45 @@
-/** Legend (bottom right): what the window and wire colours mean. */
+/** Legend (bottom right): what the window, wire and smoke colours mean. Folds to one line. */
 import { useState } from "react";
-import { useTelemetry } from "../data/store";
 import { LOAD_COLORS, WIRE_IDLE } from "../street/Infra";
 import { WINDOW_HEX } from "../street/Live";
 import { muted, panel, swatch } from "./panel";
 
-const line = (color: string): React.CSSProperties => ({
-  display: "inline-block",
-  width: 18,
-  height: 3,
-  marginRight: 6,
-  verticalAlign: "3px",
-  background: color,
-  borderRadius: 2,
-});
+const bar = (color: string): React.CSSProperties => ({ display: "block", height: 4, borderRadius: 2, background: color, marginBottom: 3 });
+const head: React.CSSProperties = { ...muted, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.6, marginTop: 10, marginBottom: 4 };
 
 export function Legend() {
   const [open, setOpen] = useState(true);
-  const source = useTelemetry((s) => s.recording?.source);
   return (
-    <div data-testid="legend" style={{ ...panel, position: "fixed", right: 8, bottom: 8, width: 210 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", cursor: "pointer" }} onClick={() => setOpen(!open)}>
-        <b>Legend</b>
-        <span style={muted}>{open ? "–" : "+"}</span>
-      </div>
+    <div data-testid="legend" style={{ ...panel, position: "fixed", right: 12, bottom: 12, width: 236 }}>
+      <button
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        style={{ all: "unset", display: "flex", width: "100%", justifyContent: "space-between", cursor: "pointer", color: "#E6EDF3", fontWeight: 600 }}
+      >
+        What the colours mean
+        <span style={muted}>{open ? "▾" : "▸"}</span>
+      </button>
       {open && (
         <>
-          <div style={{ ...muted, marginTop: 6 }}>Windows · one per home</div>
-          <div><span style={swatch(WINDOW_HEX.heating)} />heater on</div>
-          <div><span style={swatch(WINDOW_HEX.on)} />power on, heater off</div>
-          <div><span style={swatch(WINDOW_HEX.queued)} />waiting for its turn</div>
-          <div><span style={swatch("#2A3138")} />dark (cut or trip)</div>
-          <div style={{ marginTop: 4 }}>
-            <span style={swatch("#8E9AA8")} />chimney smoke: home wants heat, has none (bukhari lit; visual only)
+          <div style={head}>Windows · one per home</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "3px 8px" }}>
+            <span><span style={swatch(WINDOW_HEX.heating)} />heater on</span>
+            <span><span style={swatch(WINDOW_HEX.queued)} />waiting turn</span>
+            <span><span style={swatch(WINDOW_HEX.on)} />lit, no heater</span>
+            <span><span style={swatch("#2A3138")} />dark</span>
           </div>
-          <div style={{ ...muted, marginTop: 6 }}>Street wires · transformer load</div>
-          <div><span style={line(LOAD_COLORS.cold)} />under 70 %</div>
-          <div><span style={line(LOAD_COLORS.amber)} />70–100 %</div>
-          <div><span style={line(LOAD_COLORS.red)} />over 100 %</div>
-          <div><span style={line(WIRE_IDLE)} />no power</div>
-          <div style={{ marginTop: 6 }}>Click the transformer for its load.</div>
-          <div>
-            <span style={{ background: "#f5c542", color: "#1a1400", borderRadius: 3, padding: "0 3px", marginRight: 4 }}>📍</span>
-            a real (Telegram) home
+          <div style={head}>Wires · transformer load</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 4, fontSize: 11 }}>
+            <span><span style={bar(LOAD_COLORS.cold)} />&lt;70%</span>
+            <span><span style={bar(LOAD_COLORS.amber)} />70–100</span>
+            <span><span style={bar(LOAD_COLORS.red)} />&gt;100</span>
+            <span><span style={bar(WIRE_IDLE)} />off</span>
           </div>
-          <div style={{ ...muted, marginTop: 6 }}>Data: {source === "real" ? "real" : source === "sim" ? "simulated" : "—"}</div>
+          <div style={{ marginTop: 10, display: "grid", gap: 3 }}>
+            <span><span style={swatch("#8E9AA8", true)} />chimney smoke: a cold home</span>
+            <span>📍 a real phone home (Telegram)</span>
+          </div>
+          <div style={{ ...muted, fontSize: 12, marginTop: 8 }}>Tip: click the transformer for its load and temperature.</div>
         </>
       )}
     </div>

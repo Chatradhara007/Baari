@@ -11,7 +11,7 @@ function Root() {
     (cb) => (addEventListener("hashchange", cb), () => removeEventListener("hashchange", cb)),
     () => location.hash,
   );
-  return hash === "#dashboard" || hash === "#evidence" ? (
+  return hash.startsWith("#dashboard") || hash === "#evidence" ? (
     <Suspense fallback={null}>
       <Dashboard />
     </Suspense>

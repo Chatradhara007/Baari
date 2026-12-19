@@ -11,6 +11,8 @@ import { FeedBadge } from "./ui/FeedBadge";
 import { startFeed } from "./data/feed";
 import { Story } from "./ui/Story";
 import { useUi } from "./ui/uiStore";
+import { Explore } from "./ui/Explore";
+import { DEBUG } from "./ui/debug";
 
 /**
  * Debug query params: `world` (which world the street shows), `t` (start at simMin t), `play`,
@@ -55,9 +57,9 @@ export function App() {
         <Story />
       ) : (
         <>
-          <DebugHud />
+          {DEBUG ? <DebugHud /> : <Explore />}
+          {DEBUG && <FeedBadge floating />}
           <ViewBar />
-          <FeedBadge />
           <Legend />
           <WhatIf />
         </>

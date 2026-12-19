@@ -22,12 +22,11 @@ const box: React.CSSProperties = {
   userSelect: "none",
 };
 
-/** Run line and replay controls; per-policy lines only with `?debug`. Keys: space play/pause, 1/2/3 speed, arrows scrub 1 min. */
-export function DebugHud() {
-  const { status, error, recording, t, stage, playing, speed, frames, toggle, scrub, setSpeed } = useTelemetry();
-
+/** Keyboard: space play/pause, 1/2/3 speed, arrows scrub 1 min. */
+export function usePlaybackKeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
       const s = useTelemetry.getState();
       if (e.code === "Space") {
         e.preventDefault();
@@ -39,6 +38,13 @@ export function DebugHud() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+}
+
+/** Run line and replay controls; per-policy lines only with `?debug`. Keys: space play/pause, 1/2/3 speed, arrows scrub 1 min. */
+export function DebugHud() {
+  const { status, error, recording, t, stage, playing, speed, frames, toggle, scrub, setSpeed } = useTelemetry();
+
+  usePlaybackKeys();
 
   if (status !== "ready" || !recording) {
     return <div style={box} data-testid="hud" data-status={status}>{status === "error" ? `telemetry error: ${error}` : status}</div>;

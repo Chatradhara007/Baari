@@ -69,14 +69,14 @@ export function WhatIf() {
   if (!open) {
     return (
       <button data-testid="whatif-open" onClick={() => setOpen(true)} style={{ ...panel, ...pos, cursor: "pointer" }}>
-        What if…
+        <b>What if…</b> <span style={muted}>try your own street</span>
       </button>
     );
   }
   return (
-    <div data-testid="whatif" data-status={status.kind} style={{ ...panel, ...pos, width: 600, maxHeight: "calc(100vh - 150px)", overflow: "auto" }}>
+    <div data-testid="whatif" data-status={status.kind} style={{ ...panel, ...pos, width: "min(600px, calc(100vw - 290px))", maxHeight: "max(260px, calc(100vh - 480px))", overflow: "auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-        <b>What if · four policies on one evening</b>
+        <b style={{ color: "#E6EDF3" }}>What if · four ways to restore one evening</b>
         <button onClick={() => setOpen(false)} style={closeBtn} aria-label="Close">
           ×
         </button>
@@ -108,7 +108,13 @@ export function WhatIf() {
           {status.kind === "loading" ? "Running…" : "Run"}
         </button>
       </form>
-      <div style={{ ...muted, marginTop: 4 }}>POST {API_BASE ?? "(VITE_API_BASE not set)"}/whatif</div>
+      <div style={{ ...muted, marginTop: 6, fontSize: 12 }} title={`POST ${API_BASE ?? "(VITE_API_BASE not set)"}/whatif`}>
+        Runs the simulation on AWS. The 3D street keeps playing its recorded evening. For the lineman's check, open the{" "}
+        <a href="#dashboard/check" style={{ color: "#cfd8e0" }}>
+          Dashboard
+        </a>
+        .
+      </div>
 
       {status.kind === "loading" && (
         <div role="status" style={{ marginTop: 10 }}>
@@ -169,7 +175,7 @@ function Results({ res }: { res: WhatifResponse }) {
   );
 }
 
-const pos: React.CSSProperties = { position: "fixed", left: 8, bottom: 8 };
+const pos: React.CSSProperties = { position: "fixed", left: 12, bottom: 12 };
 const input: React.CSSProperties = {
   width: 72,
   font: "inherit",

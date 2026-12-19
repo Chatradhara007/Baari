@@ -33,7 +33,7 @@ export const POSES: Record<Exclude<View, "free">, Pose> = {
 /** Free look orbits this point: the middle of the lane, a little above it. */
 const ORBIT_CENTRE = new Vector3(30, 3, 0);
 /** Free look limits: a drone over the roofs, never down among the neighbourhood's houses. */
-const ORBIT = { minPolar: MathUtils.degToRad(15), maxPolar: MathUtils.degToRad(64), minDist: 30, maxDist: 64 };
+const ORBIT = { minPolar: MathUtils.degToRad(26), maxPolar: MathUtils.degToRad(64), minDist: 30, maxDist: 64 };
 
 /** Where Free look starts: the given pose's position, moved inside the orbit limits. */
 function orbitStart(p: Pose): Pose {
