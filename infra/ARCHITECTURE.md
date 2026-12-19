@@ -46,6 +46,7 @@ python -m sim.cli restore         # the lineman's restore check: all at once vs 
 python -m sim.cli summary --scenario srinagar-night   # Srinagar's coldest observed December 2024 evening
 curl -X POST "$API/whatif" -H 'content-type: application/json' -d '{"tempC": -3, "cutHours": 3}'
 curl -X POST "$API/live/start" -H 'content-type: application/json' -d '{"timeScale": 120}'
+python infra/smoke.py "$API"      # post-deploy check of every route the demo uses
 curl "$API/evidence"              # 1,000-seed study; add ?runs=1 for the per-seed list
 ```
 `$API` is the `ApiUrl` stack output. Deploy: push to `main`, or `cd infra && sam build && sam deploy --config-env dev`.
