@@ -107,6 +107,8 @@ def start(event: dict, context: object = None, publish: Publish | None = None) -
         "kind": {"S": "live"}, "state": {"S": "restoring"}, "startedAt": {"S": _now()},
         "scenario": {"S": json.dumps(req["scenario"])}, "worlds": {"SS": req["worlds"]},
         "scenarioName": {"S": req["scenarioName"]},
+        "timeScale": {"N": str(req["timeScale"])}, "leadSeconds": {"N": str(req["leadSeconds"])},
+        **({"preset": {"S": req["preset"]}} if "preset" in req else {}),
         **({"provenance": {"S": req["provenance"]}, "weather": {"S": json.dumps(req["weather"])}}
            if "provenance" in req else {}),
     })
@@ -270,7 +272,12 @@ def execution_status(run_id: str) -> dict:
 
 def _ddb_plain(v: dict):
     (kind, val), = v.items()
-    return list(val) if kind == "SS" else val
+    if kind == "SS":
+        return list(val)
+    if kind == "N":
+        num = float(val)
+        return int(num) if num.is_integer() else num
+    return val
 
 
 # ---------- Step Functions tasks ----------
