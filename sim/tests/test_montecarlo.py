@@ -80,3 +80,19 @@ def test_aggregate_by_adoption_splits_seeds_and_full_adoption_never_trips():
         assert groups["0"]["table"]["baari"] == groups["0"]["table"]["uncontrolled"]
     if "100" in groups:
         assert groups["100"]["table"]["baari"]["trips"]["mean"] < groups["100"]["table"]["uncontrolled"]["trips"]["mean"]
+
+
+def test_headline_numbers_all_come_from_its_fields():
+    import re
+
+    from sim.montecarlo import draw_scenario, headline, run_seed
+
+    seeds = [n for n in range(1, 80) if draw_scenario(n).adoption_pct == 30.0][:5]
+    others = [n for n in range(1, 40) if draw_scenario(n).adoption_pct != 30.0][:3]
+    h = headline([run_seed(n) for n in seeds + others])
+    assert h["evenings"] == len(seeds)
+    fields = {float(v) for k, d in h.items() if isinstance(d, dict) for v in d.values()}
+    fields |= {float(h["evenings"]), float(h["adoptionPct"]), float(h["tripHotSpotC"])}
+    for text in (h["line"], h["caveat"]):
+        assert {float(x) for x in re.findall(r"\d+(?:\.\d+)?", text)} <= fields, text
+    assert headline([run_seed(n) for n in others]) is None

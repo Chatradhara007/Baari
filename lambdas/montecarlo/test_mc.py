@@ -103,7 +103,7 @@ def test_evidence_returns_contract_shape_for_latest_and_named_study():
     res = mc.evidence({}, ddb=ddb)
     assert res["statusCode"] == 200
     body = json.loads(res["body"])
-    assert set(body) == {"source", "studyId", "seeds", "table", "byAdoption"}
+    assert set(body) - {"headline"} == {"source", "studyId", "seeds", "table", "byAdoption"}
     assert sum(g["n"] for g in body["byAdoption"].values()) == 3
     for g in body["byAdoption"].values():
         assert set(g["table"]) == set(POLICY_NAMES)
@@ -136,3 +136,24 @@ def test_state_machine_fans_out_1000_seeds_then_aggregates():
     assert set(run["ItemSelector"]) == {"studyId.$", "seed.$"}  # what mc.seed reads
     assert run["ResultPath"] is None and run["Next"] == "Aggregate"
     assert set(states["Aggregate"]["Parameters"]["Payload"]) == {"studyId.$", "seeds.$"}
+
+
+def test_evidence_headline_comes_from_the_studys_30pct_evenings():
+    from sim.montecarlo import draw_scenario
+
+    seeds = [n for n in range(1, 60) if draw_scenario(n).adoption_pct == 30.0][:4]
+    s3, ddb = FakeS3(), FakeDdb()
+    _study(s3, ddb, "mc-h", seeds=tuple(seeds))
+    h = json.loads(mc.evidence({}, ddb=ddb)["body"])["headline"]
+    assert h["adoptionPct"] == 30.0 and h["evenings"] == len(seeds)
+    recs = [run_seed(n) for n in seeds]
+    want = round(100.0 * sum(r["metrics"]["baari"]["trips"] > 0 for r in recs) / len(recs), 1)
+    assert h["tripRatePct"]["baari"] == want
+
+
+def test_old_studies_without_headline_still_serve():
+    s3, ddb = FakeS3(), FakeDdb()
+    _study(s3, ddb, "mc-old", seeds=(1,))
+    item = ddb.items[("MC#mc-old", "SUMMARY")]
+    item.pop("headline", None)
+    assert "headline" not in json.loads(mc.evidence({}, ddb=ddb)["body"])

@@ -241,7 +241,14 @@ Every number in `report` appears in `facts`; if Claude's text had any other numb
 (`"0"`, `"30"`, `"60"`, `"100"`, with `n` evenings each). At `"0"` Baari equals uncontrolled. Lead with `"30"`:
 Baari's edge is robustness when only some homes follow it (full adoption is a tie with round robin on trips).
 Show `trips`, `overloadMin100` and `lossOfLifeMin` together: at 60% round robin rarely trips but sits above
-100% load for about 115 min, while Baari stays within rating. `runs` is only returned with `?runs=1` (about 55 KB).
+100% load for most of the evening, while Baari is above it for a small fraction (not zero: read `overloadMin100`).
+At 30% Baari avoids most trips but is above rating for most of the evening and leaves cooperating homes without
+heat (`homesNeverHeated`); the hot-spot stays low because the air is cold. Say both. `runs` is only returned with `?runs=1` (about 55 KB).
+`headline` (studies aggregated from 19 Dec): the landing page's one number at 30% adoption, from the study's own
+evenings: `adoptionPct`, `evenings`, `tripRatePct`, `darkHomeMinMean`, `overloadMin100Mean`, `homesNeverHeatedMean`,
+`peakHotSpotCMean` (per policy), `tripHotSpotC`, and `line` + `caveat` (every number in them is one of those fields).
+Show `caveat` next to `line`.
+_Team note 19 Dec: added `headline` to /evidence; corrected the 60% reading above; additive only._
 ```json
 {"source": "sim", "studyId": "mc-2026-12-18", "seeds": 1000,
  "table": {"baari": {"peakPct": {"mean": 0, "p05": 0, "p95": 0}, "...": {}}},

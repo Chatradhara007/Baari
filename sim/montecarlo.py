@@ -13,6 +13,7 @@ import numpy as np
 from .engine import run_evening
 from .feeder import Scenario
 from .policies import POLICY_NAMES
+from .transformer import TRIP_HOT_SPOT_C
 
 # Inputs drawn per evening. Ranges are assumptions; change them here, nowhere else.
 TEMP_C_RANGE = (-12.0, 2.0)          # evening air temperature in the valley
@@ -97,4 +98,43 @@ def aggregate_by_adoption(records: list[dict]) -> dict:
         group = [r for r in records if float(r["scenario"]["adoptionPct"]) == level]
         if group:
             out[f"{level:g}"] = {"n": len(group), "table": aggregate(group)}
+    return out
+
+
+HEADLINE_ADOPTION = 30.0  # lead with partial adoption: Baari's edge is robustness when only some homes follow it
+
+
+def headline(records: list[dict], level: float = HEADLINE_ADOPTION) -> dict | None:
+    """The landing page's one number, from the study's own evenings at one adoption level.
+
+    `tripRatePct`: share of evenings where the transformer tripped. Every number in `line` is in this dict.
+    """
+    group = [r for r in records if float(r["scenario"]["adoptionPct"]) == level]
+    if not group:
+        return None
+    policies = list(group[0]["metrics"])
+
+    def mean(p: str, m: str) -> float:
+        return round(float(np.mean([r["metrics"][p][m] for r in group])), 1)
+
+    rate = {p: round(100.0 * sum(r["metrics"][p]["trips"] > 0 for r in group) / len(group), 1) for p in policies}
+    out = {
+        "adoptionPct": level,
+        "evenings": len(group),
+        "tripRatePct": rate,
+        "darkHomeMinMean": {p: mean(p, "darkHomeMin") for p in policies},
+        "overloadMin100Mean": {p: mean(p, "overloadMin100") for p in policies},
+        "homesNeverHeatedMean": {p: mean(p, "homesNeverHeated") for p in policies},
+        "peakHotSpotCMean": {p: mean(p, "peakHotSpotC") for p in policies},
+        "tripHotSpotC": TRIP_HOT_SPOT_C,
+    }
+    b = "baari"
+    out["line"] = (f"Across {len(group)} simulated winter evenings with {level:g}% of homes following Baari, "
+                   f"the transformer tripped in {rate['uncontrolled']:g}% of evenings when everyone switched on "
+                   f"at once and in {rate[b]:g}% with Baari.")
+    # The cost, said next to the win: homes not following turns take the headroom.
+    out["caveat"] = (f"With Baari the load was above rating for {out['overloadMin100Mean'][b]:g} min on average, "
+                     f"but the cold air kept the hot-spot near {out['peakHotSpotCMean'][b]:g} °C "
+                     f"(trip rule {TRIP_HOT_SPOT_C:g} °C); on average {out['homesNeverHeatedMean'][b]:g} homes "
+                     "that followed turns got no heat.")
     return out
