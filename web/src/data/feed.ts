@@ -42,10 +42,10 @@ export const useFeed = create<FeedState>()((set, get) => ({
     if (get().starting) return;
     set({ starting: true, error: null });
     try {
-      // Same street as the replay: its recorded overrides (homes, ratedKva) and worlds.
+      // Same street as the replay: its recorded overrides (homes, ratedKva, recloseAfterMin) and worlds.
       const rec = await loadMock(DEFAULT_MOCK);
       const overrides = Object.fromEntries(
-        ["homes", "ratedKva"].flatMap((k) => (typeof rec.scenario[k] === "number" ? [[k, rec.scenario[k] as number]] : [])),
+        ["homes", "ratedKva", "recloseAfterMin"].flatMap((k) => (typeof rec.scenario[k] === "number" ? [[k, rec.scenario[k] as number]] : [])),
       );
       const runId = await postLiveStart({ scenario: "default", overrides, worlds: rec.worlds });
       conn?.watchRun(runId);

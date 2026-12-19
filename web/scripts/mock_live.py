@@ -59,7 +59,7 @@ def main() -> int:
     ap.add_argument("--worlds", default="uncontrolled,baari")
     # 60x: one telemetry frame per simulated minute keeps the file small.
     ap.add_argument("--timeScale", type=float, default=60.0)
-    for key in ("tempC", "cutHours", "adoptionPct", "ignorePct", "seed", "homes", "ratedKva"):
+    for key in ("tempC", "cutHours", "adoptionPct", "ignorePct", "seed", "homes", "ratedKva", "recloseAfterMin"):
         ap.add_argument(f"--{key}", type=float)
     args = ap.parse_args()
     overrides = {k: v for k, v in vars(args).items()

@@ -27,6 +27,11 @@ From the 1,000-seed Monte Carlo study `mc-2026-12-19`, read from `GET /evidence`
 
 > With Baari the load was above rating for 107.2 min on average, but the cold air kept the hot-spot near 59.2 °C (trip rule 140 °C); on average 18.3 homes that followed turns got no heat.
 
+**Assumptions that matter**, all stated in [`infra/ARCHITECTURE.md`](infra/ARCHITECTURE.md#honest-limits):
+- In the study, a tripped transformer stays off for the rest of the 2-hour window. The 3D street instead recloses after 20 minutes (an assumption) to show it tripping again.
+- Round robin is open loop, so at 30% adoption it trips like everyone at once.
+- At 30% adoption, Baari avoids the trip mostly by keeping its followers off: it doesn't create capacity.
+
 We show the cost on purpose. Baari runs the transformer warm instead of letting it trip. At partial adoption, the homes that ignore their turns take the headroom, and some homes that wait their turn go without heat. The dashboard puts trips, minutes above rating and homes left without heat side by side, so no policy can look good on one number alone.
 
 **Can you trust the model?** `GET /validation` runs the engine against 10 checks on every request. They cover the IEC 60076-7 transformer values, room energy balance, cold-load pickup against published work, and determinism. The dashboard lists each check with its reference, including one known limit that is shown but not scored.

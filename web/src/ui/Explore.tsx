@@ -3,6 +3,7 @@
  * the transformer meter, playback, and where the frames come from (replay / live, Go live).
  * Replaces the developer HUD; that one stays behind `?debug`.
  */
+import { useEffect } from "react";
 import { PRE_ROLL_MIN, SPEEDS, useTelemetry, useWorldFrame } from "../data/store";
 import { usePlaybackKeys } from "../data/DebugHud";
 import { btn, muted, panel, POLICY_COLOR, segTrack } from "./panel";
@@ -21,8 +22,25 @@ export function Explore() {
   const frame = useWorldFrame(world);
   const { status, error, recording, t, stage, playing, speed, toggle, scrub, setSpeed } = useTelemetry();
   const ready = status === "ready" && !!recording;
+  // Exploring starts moving: a paused street reads as a static picture. At 60x a trip-and-reclose cycle takes ~22 s.
+  useEffect(() => {
+    if (!ready) return;
+    const tel = useTelemetry.getState();
+    if (tel.mode === "replay" && !tel.playing && !new URLSearchParams(location.search).has("t")) {
+      if (tel.t >= (tel.recording?.durationMin ?? 0) - 0.5) tel.scrub(0);
+      tel.setSpeed(60);
+      tel.play();
+    }
+  }, [ready]);
+  const mins = `${Math.max(0, t).toFixed(0)} of ${recording?.durationMin ?? "—"} min`;
   const when =
-    stage === "normal" ? "Normal evening" : stage === "cut" ? "Power cut" : `Power back · ${Math.max(0, t).toFixed(0)} of ${recording?.durationMin ?? "—"} min`;
+    stage === "normal"
+      ? "Normal evening"
+      : stage === "cut"
+        ? "Power cut"
+        : frame && !frame.powerOn
+          ? `Tripped, street dark · ${mins}`
+          : `Power back · ${mins}`;
   return (
     <div data-testid="hud" data-status={status} style={{ ...panel, position: "fixed", top: 12, left: 12, width: 300, padding: "12px 14px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
