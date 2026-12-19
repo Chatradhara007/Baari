@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+import time
 from collections import Counter
 
 log = logging.getLogger()
@@ -18,7 +19,14 @@ log.setLevel(logging.INFO)
 HEADERS = {"content-type": "application/json", "cache-control": "no-store"}
 # Tried in order: the first model this AWS account can call is used. Override with REPORT_MODEL_ID (comma-separated).
 # Not a template parameter on purpose: `sam deploy` reuses a stack's old parameter values, which pinned Opus 5.5 alone.
-MODEL_IDS = [m.strip() for m in os.environ.get("REPORT_MODEL_ID", "anthropic.claude-opus-5-5,anthropic.claude-opus-4-8").split(",") if m.strip()]
+# Called through the bedrock-runtime Converse API from ap-south-1, which serves Claude only through cross-Region
+# inference profiles (the bedrock-mantle endpoint has no Mumbai Region, so it answered "model does not exist"):
+# Opus 5.5 global, then Opus 5 on the India geo profile (Mumbai + Hyderabad), then Sonnet 5.5 global.
+MODEL_IDS = [m.strip() for m in os.environ.get(
+    "REPORT_MODEL_ID",
+    "global.anthropic.claude-opus-5-5,in.anthropic.claude-opus-5,global.anthropic.claude-sonnet-5-5").split(",") if m.strip()]
+# API Gateway gives up at 30 s: stop trying further models after this many seconds and serve the template.
+MODEL_BUDGET_S = 14.0
 
 SYSTEM = (
     "You write a short end-of-evening report for a KPDCL lineman about one distribution transformer. "
@@ -38,11 +46,34 @@ def _ddb():
     return _clients["ddb"]
 
 
+class _ConverseClient:
+    """`messages.create(...)` over boto3's bedrock-runtime Converse API, returning the two fields we read
+    (`stop_reason`, text `content` blocks). boto3 is in the Lambda runtime, so the function has no dependencies."""
+
+    def __init__(self, region: str) -> None:
+        import boto3
+        from botocore.config import Config
+
+        self._rt = boto3.client("bedrock-runtime", region_name=region,
+                                config=Config(read_timeout=20, connect_timeout=5, retries={"max_attempts": 1}))
+        self.messages = self
+
+    def create(self, model: str, max_tokens: int, system: str, messages: list[dict], **_ignored):
+        res = self._rt.converse(
+            modelId=model, system=[{"text": system}],
+            messages=[{"role": m["role"], "content": [{"text": m["content"]}]} for m in messages],
+            inferenceConfig={"maxTokens": max_tokens})
+        blocks = [type("B", (), {"type": "text", "text": c["text"]})()
+                  for c in res["output"]["message"]["content"] if "text" in c]
+        stop = {"end_turn": "end_turn", "max_tokens": "max_tokens"}.get(res.get("stopReason", ""), res.get("stopReason"))
+        if stop == "content_filtered":
+            stop = "refusal"
+        return type("R", (), {"stop_reason": stop, "content": blocks})()
+
+
 def _claude():
     if "claude" not in _clients:
-        from anthropic import AnthropicBedrockMantle
-
-        _clients["claude"] = AnthropicBedrockMantle(aws_region=os.environ.get("BEDROCK_REGION", "ap-south-1"))
+        _clients["claude"] = _ConverseClient(os.environ.get("BEDROCK_REGION", "ap-south-1"))
     return _clients["claude"]
 
 
@@ -172,7 +203,11 @@ def _generate(facts: dict) -> tuple[str, str, str | None]:
     """Returns (report, generatedBy, fallbackReason). The reason is a short error label, never a secret.
     Models are tried in order; an error on one (e.g. no access yet) moves on to the next."""
     errors: list[str] = []
+    started = time.monotonic()
     for model in MODEL_IDS:
+        if time.monotonic() - started > MODEL_BUDGET_S:
+            errors.append(f"{model}: skipped, time budget used")
+            break
         try:
             res = _claude().messages.create(
                 model=model, max_tokens=2000, system=SYSTEM,

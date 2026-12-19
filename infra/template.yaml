@@ -542,15 +542,18 @@ Resources:
       CodeUri: ../lambdas/report/
       Handler: report.handler
       Layers: []
-      Timeout: 30
+      Timeout: 29
       Environment:
         Variables:
           BEDROCK_REGION: !Ref AWS::Region
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
-            - Effect: Allow
-              Action: bedrock-mantle:CreateInference
+            - Effect: Allow  # Converse through cross-Region inference profiles (global.*, in.*)
+              Action: [bedrock:InvokeModel, bedrock:GetInferenceProfile]
+              Resource: "*"
+            - Effect: Allow  # first call to an Anthropic model enables it through AWS Marketplace
+              Action: [aws-marketplace:ViewSubscriptions, aws-marketplace:Subscribe]
               Resource: "*"
       Events:
         Get:
