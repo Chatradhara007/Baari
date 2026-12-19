@@ -1,7 +1,9 @@
-/** Camera views, the story and the dashboard (top right); Aerial plan, Reset and Capture PNG with `?debug`. */
+/** Camera views and the way back to the story (top right, under the site header); Aerial plan, Reset and Capture PNG with `?debug`. */
 import { DEBUG } from "./debug";
 import { btn, panel, segTrack } from "./panel";
 import { useUi, type View } from "./uiStore";
+import { NAV_H } from "./SiteNav";
+import { C } from "./theme";
 
 const LABEL: Record<View, string> = { hero: "Street", aerial: "Aerial plan", tx: "Transformer", free: "Free look" };
 const VIEWS: View[] = DEBUG ? ["hero", "aerial", "tx", "free"] : ["hero", "tx", "free"];
@@ -10,8 +12,8 @@ export function ViewBar() {
   const view = useUi((s) => s.view);
   const { setView, reset, capture, setStory } = useUi.getState();
   return (
-    <div data-testid="viewbar" style={{ ...panel, position: "fixed", top: 12, right: 12, display: "flex", gap: 8, alignItems: "center", padding: 6 }}>
-      <span style={{ fontSize: 12, color: "#7f8b96", paddingLeft: 4 }}>Camera</span>
+    <div data-testid="viewbar" style={{ ...panel, position: "fixed", top: NAV_H + 12, right: 12, display: "flex", gap: 8, alignItems: "center", padding: 6 }}>
+      <span style={{ fontSize: 12, color: C.muted, paddingLeft: 4 }}>Camera</span>
       <div style={segTrack}>
         {VIEWS.map((v) => (
           <button key={v} style={btn(view === v ? "on" : "off")} onClick={() => setView(v)} data-view={v}>
@@ -29,16 +31,10 @@ export function ViewBar() {
           </button>
         </>
       )}
-      <span style={{ width: 1, alignSelf: "stretch", background: "rgba(230,237,243,0.12)" }} />
+      <span style={{ width: 1, alignSelf: "stretch", background: "rgba(27,36,51,0.14)" }} />
       <button style={btn()} onClick={() => setStory(true)} data-testid="story-button" title="Watch the five-step story again">
-        ▶ Story
+        ▶ Back to the story
       </button>
-      <a href="#lab" style={btn()} data-testid="lab-link">
-        Model street lab
-      </a>
-      <a href="#dashboard" style={btn("primary")} data-testid="evidence-link">
-        Dashboard →
-      </a>
     </div>
   );
 }

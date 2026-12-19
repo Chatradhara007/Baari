@@ -20,7 +20,7 @@ interface Pose {
 }
 
 const UP = new Vector3(0, 1, 0);
-export const FOG_DENSITY = 0.018;
+export const FOG_DENSITY = 0.011;
 
 export const POSES: Record<Exclude<View, "free">, Pose> = {
   // High over the south row: the north row's windows, every chimney, the wires and the TX in one frame.

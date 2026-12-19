@@ -30,16 +30,17 @@ import { WORLDS, type World } from "../data/telemetry";
 import { Study } from "./Evidence";
 import { POLICY_COLOR } from "./panel";
 import { C, FONT } from "./theme";
+import { NAV_H, SiteNav } from "./SiteNav";
 
 const INK = C.ink;
 const MUTED = C.muted;
-const GRID = "#1A2638";
+const GRID = "#E3DED2";
 const CARD = C.card;
 const LINE_BORDER = `1px solid ${C.border}`;
 /** Warning tone for costs: not the stagger amber, which is a series colour. */
-const COST = "#E8C468";
-const GOOD = "#3DD68C";
-const BAD = "#FF6369";
+const COST = "#9A6200";
+const GOOD = C.good;
+const BAD = C.bad;
 
 const NAME: Record<World, string> = { uncontrolled: "Everyone at once", stagger: "Stagger", roundrobin: "Round robin", baari: "Baari" };
 const DASHED: Record<World, boolean> = { uncontrolled: false, stagger: true, roundrobin: true, baari: false };
@@ -65,12 +66,14 @@ const n = (v: number | null | undefined, d = 0) => (v === null || v === undefine
 
 type Tab = "results" | "check" | "adoption" | "trust" | "numbers";
 const TABS: { id: Tab; label: string; q: string }[] = [
-  { id: "results", label: "Results", q: "What happened?" },
+  { id: "results", label: "What changes", q: "What changes with Baari?" },
+  { id: "adoption", label: "How many homes must join", q: "How many homes need to join?" },
+  { id: "trust", label: "Can you trust the model", q: "Can you trust the model?" },
   { id: "check", label: "Check a transformer", q: "Does this street trip?" },
-  { id: "adoption", label: "How many must join", q: "How many homes need to follow Baari?" },
-  { id: "trust", label: "Model checks", q: "Can I trust the model?" },
   { id: "numbers", label: "All numbers", q: "Every study table" },
 ];
+/** The three questions a first-time visitor walks through; the lineman's check and the raw tables sit to the right. */
+const MAIN_TABS = 3;
 
 /** `#dashboard/<tab>`; `#evidence` (the old page) opens the tables. */
 function tabFromHash(hash: string): Tab {
@@ -98,33 +101,26 @@ export function Dashboard() {
     main.current?.scrollTo({ top: 0 });
   }, [tab]);
   return (
-    <main ref={main} data-testid="evidence" data-status={ev.kind} data-tab={tab} style={page}>
-      <header style={{ display: "flex", alignItems: "baseline", gap: 24, flexWrap: "wrap" }}>
-        <a href="#" style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none" }}>
-          <span style={{ font: `600 26px/1 ${FONT.display}`, color: INK }}>Baari</span>
-          <span style={{ width: 7, height: 7, borderRadius: 4, background: C.accent, boxShadow: `0 0 10px ${C.accent}` }} />
-        </a>
-        <nav style={{ display: "flex", gap: 16 }}>
-          <a href="#" style={navLink}>
-            Street story
-          </a>
-          <a href="#lab" style={navLink}>
-            Model street lab
-          </a>
-          <span style={{ ...navLink, color: INK, borderBottom: `2px solid ${POLICY_COLOR.baari}` }}>Dashboard</span>
-        </nav>
-        <span style={{ flex: 1 }} />
-        <span style={pill}>All figures simulated · source: sim</span>
-      </header>
-      <p style={{ color: MUTED, maxWidth: 760, margin: "10px 0 0" }}>
-        After a winter power cut, every heater switches on at once and the pole transformer trips again. Baari gives homes turns,
-        coldest first, so the transformer holds. Four questions, one tab each; every number comes from the simulations, costs included.
+    <div ref={main as React.RefObject<HTMLDivElement>} style={scroller}>
+    <SiteNav active="evidence" />
+    <main data-testid="evidence" data-status={ev.kind} data-tab={tab} style={page}>
+      <h1 style={{ font: `700 34px/1.15 ${FONT.display}`, margin: 0, letterSpacing: -0.4 }}>Does Baari work?</h1>
+      <p style={{ color: MUTED, maxWidth: 700, margin: "8px 0 0" }}>
+        Three questions, answered from {ev.kind === "ready" ? `${ev.data.seeds.toLocaleString("en-IN")} simulated winter evenings` : "the simulation study"}.
+        Costs are shown next to the wins.
       </p>
 
       <nav role="tablist" data-testid="dash-tabs" style={tabBar}>
         {TABS.map((t, k) => (
-          <a key={t.id} role="tab" aria-selected={t.id === tab} href={`#dashboard/${t.id}`} data-tab={t.id} style={tabStyle(t.id === tab)}>
-            {k < 4 && <span style={{ color: t.id === tab ? POLICY_COLOR.baari : MUTED, marginRight: 6 }}>{k + 1}</span>}
+          <a
+            key={t.id}
+            role="tab"
+            aria-selected={t.id === tab}
+            href={`#dashboard/${t.id}`}
+            data-tab={t.id}
+            style={{ ...tabStyle(t.id === tab), ...(k === MAIN_TABS ? { marginLeft: "auto" } : {}), ...(k >= MAIN_TABS ? { fontSize: 13 } : {}) }}
+          >
+            {k < MAIN_TABS && <span style={{ color: t.id === tab ? C.accent : MUTED, marginRight: 6 }}>{k + 1}</span>}
             {t.label}
           </a>
         ))}
@@ -154,8 +150,8 @@ export function Dashboard() {
             ← {TABS[i - 1].label}
           </a>
         ) : (
-          <a href="#" style={stepBtn(false)}>
-            ← Watch the street story
+          <a href="#lab" style={stepBtn(false)}>
+            ← Try it yourself
           </a>
         )}
         {i < TABS.length - 1 && (
@@ -165,6 +161,7 @@ export function Dashboard() {
         )}
       </div>
     </main>
+    </div>
   );
 }
 
@@ -173,7 +170,7 @@ export function Dashboard() {
 function WhatHappened({ ev }: { ev: EvidenceData }) {
   const h = ev.headline;
   return (
-    <Section n={1} title="What happened?" sub={h ? `${h.evenings} simulated winter evenings · ${h.adoptionPct}% of homes follow Baari · study ${ev.studyId}` : `study ${ev.studyId}`}>
+    <Section n={1} title="What changes with Baari" sub={h ? `${h.evenings} simulated winter evenings · ${h.adoptionPct}% of homes follow Baari · study ${ev.studyId}` : `study ${ev.studyId}`}>
       {!h ? (
         <div style={{ color: MUTED }}>This study has no headline yet (rerun the study). The tables below still have every number.</div>
       ) : (
@@ -187,23 +184,25 @@ function WhatHappened({ ev }: { ev: EvidenceData }) {
                 <Big world="baari" value={`${n(h.tripRatePct.baari, 1)}%`} />
               </div>
             </div>
-            <div style={{ flex: 1, minWidth: 280, color: INK }}>{h.line}</div>
+            <div style={{ flex: 1, minWidth: 260, color: MUTED }}>
+              A trip means the whole street goes dark again, minutes after the power came back. Each evening has its own weather and cut
+              length; only {h.adoptionPct}% of homes use Baari and the rest switch on whenever they like.
+            </div>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
-            <Tile title="Home-minutes without power after the restore" note="What a trip costs. The study assumes a tripped transformer stays off for the rest of the 2-hour window." h={h} field="darkHomeMinMean" digits={0} />
-            <Tile title="Minutes above the transformer's rating" note="Trade-off: Baari keeps it running, often above nameplate." h={h} field="overloadMin100Mean" digits={0} cost />
-            <Tile title="Homes that followed turns but got no heat" note="Trade-off: homes not following Baari take the headroom." h={h} field="homesNeverHeatedMean" digits={1} cost />
+          <h3 style={groupHead}>What it saves, and what it costs (average per evening)</h3>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
+            <Tile kind="saves" title="Home-minutes in the dark after power returned" note="A trip darkens every home. The study assumes a tripped transformer stays off for the rest of the 2 hours." h={h} field="darkHomeMinMean" digits={0} />
+            <Tile kind="costs" title="Minutes the transformer ran above its rating" note="Baari keeps it running instead of letting it trip, so it often runs warm." h={h} field="overloadMin100Mean" digits={0} />
+            <Tile kind="costs" title="Homes that waited their turn and got no heat" note="With only some homes using Baari, the others take the spare capacity first." h={h} field="homesNeverHeatedMean" digits={1} />
             <Tile
+              kind="costs"
               title="Hottest point inside the transformer"
-              note={`Trips at ${n(h.tripHotSpotC)} °C. Cold air keeps it low, which is why running above rating is survivable here.`}
+              note={`It trips at ${n(h.tripHotSpotC)} °C. Cold winter air keeps it well below that.`}
               h={h}
               field="peakHotSpotCMean"
               digits={0}
               unit=" °C"
             />
-          </div>
-          <div style={{ ...card, marginTop: 12, borderLeft: `3px solid ${COST}` }}>
-            <b style={{ color: COST }}>⚠ Honest limits</b> <span style={{ color: INK }}>{h.caveat}</span>
           </div>
         </>
       )}
@@ -214,7 +213,7 @@ function WhatHappened({ ev }: { ev: EvidenceData }) {
 function Big({ world, value }: { world: World; value: string }) {
   return (
     <div>
-      <div style={{ font: `600 clamp(38px, 10vw, 60px)/1 ${FONT.display}`, color: INK, fontVariantNumeric: "tabular-nums" }}>{value}</div>
+      <div style={{ font: `600 clamp(34px, 9vw, 54px)/1 ${FONT.mono}`, color: INK, fontVariantNumeric: "tabular-nums" }}>{value}</div>
       <div style={{ marginTop: 6, color: MUTED }}>
         <Swatch world={world} />
         {NAME[world]}
@@ -225,20 +224,18 @@ function Big({ world, value }: { world: World; value: string }) {
 
 type HeadlineField = "darkHomeMinMean" | "overloadMin100Mean" | "homesNeverHeatedMean" | "peakHotSpotCMean";
 
-function Tile({ title, note, h, field, digits, unit = "", cost }: { title: string; note: string; h: Headline; field: HeadlineField; digits: number; unit?: string; cost?: boolean }) {
+function Tile({ title, note, h, field, digits, unit = "", kind }: { title: string; note: string; h: Headline; field: HeadlineField; digits: number; unit?: string; kind: "saves" | "costs" }) {
   return (
     <div style={{ ...card, display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ color: MUTED, minHeight: 36 }}>
-        {cost && <span style={{ color: COST }}>⚠ </span>}
-        {title}
-      </div>
+      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: 0.8, textTransform: "uppercase", color: kind === "saves" ? GOOD : COST }}>{kind}</div>
+      <div style={{ color: INK, minHeight: 44 }}>{title}</div>
       {(["uncontrolled", "baari"] as const).map((w) => (
         <div key={w} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
           <span>
             <Swatch world={w} />
             {NAME[w]}
           </span>
-          <span style={{ font: `600 26px/1 ${FONT.display}`, fontVariantNumeric: "tabular-nums" }}>
+          <span style={{ font: `600 24px/1 ${FONT.mono}`, fontVariantNumeric: "tabular-nums" }}>
             {n(h[field][w], digits)}
             {unit}
           </span>
@@ -294,7 +291,7 @@ function RestoreTool() {
   };
 
   return (
-    <Section n={2} title="Check a transformer before restoring it" sub="The lineman's question: if I close the switch now, does it trip? Runs the simulation for this street.">
+    <Section title="Check a transformer before restoring it" sub="The lineman's question: if I close the switch now, does it trip? Runs the simulation for this street.">
       <div data-testid="restore-tool" style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
         <div style={{ ...card, flex: "1 1 260px", maxWidth: 340, boxSizing: "border-box" }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
@@ -471,7 +468,7 @@ function ByAdoption({ ev }: { ev: EvidenceData }) {
     .sort((a, b) => a - b);
   const worlds = WORLDS.filter((w) => levels.some((l) => ev.byAdoption[String(l)].table[w]));
   return (
-    <Section n={3} title="How many homes need to follow Baari?" sub="Means over the study's evenings at each adoption level (share of homes that follow their turn).">
+    <Section n={2} title="How many homes need to follow Baari?" sub="Means over the study's evenings at each adoption level (share of homes that follow their turn).">
       <Legend worlds={worlds} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 12, marginTop: 8 }}>
         {ADOPTION_METRICS.map((m) => {
@@ -530,7 +527,7 @@ function ByAdoption({ ev }: { ev: EvidenceData }) {
 function TrustSection() {
   const v = useLoad<ValidationData>(getValidation);
   return (
-    <Section n={4} title="Can I trust the model?" sub="Checks run against the simulation engine on every request, each with its reference.">
+    <Section n={3} title="Can you trust the model?" sub="Checks run against the simulation engine on every request, each with its reference.">
       <div data-testid="validation" data-status={v.kind}>
         {v.kind === "loading" && <div style={card} role="status">Running the model checks…</div>}
         {v.kind === "error" && (
@@ -540,7 +537,7 @@ function TrustSection() {
         )}
         {v.kind === "ready" && (
           <div style={card}>
-            <div style={{ font: `600 24px/1.3 ${FONT.display}` }}>
+            <div style={{ font: `700 24px/1.3 ${FONT.display}` }}>
               <span style={{ color: v.data.passed === v.data.total ? GOOD : COST }}>{v.data.passed === v.data.total ? "✓" : "⚠"}</span> {v.data.passed} / {v.data.total} model
               checks pass
               <span style={{ color: MUTED, fontSize: 13, fontWeight: 400 }}> · model {v.data.modelVersion}</span>
@@ -573,7 +570,7 @@ function TrustSection() {
 function Section({ n: num, title, sub, children }: { n?: number; title: string; sub: string; children: ReactNode }) {
   return (
     <section style={{ marginTop: 20 }}>
-      <h2 style={{ font: `600 26px/1.2 ${FONT.display}`, letterSpacing: -0.3, margin: 0, display: "flex", gap: 10, alignItems: "baseline" }}>
+      <h2 style={{ font: `700 26px/1.2 ${FONT.display}`, letterSpacing: -0.3, margin: 0, display: "flex", gap: 10, alignItems: "baseline" }}>
         {num !== undefined && <span style={{ color: MUTED, fontSize: 14 }}>{num}</span>}
         {title}
       </h2>
@@ -624,7 +621,7 @@ interface TipProps {
 function ChartTip({ active, label, payload, unit, digits = 0, xLabel }: TipProps) {
   if (!active || !payload?.length || label === undefined) return null;
   return (
-    <div style={{ background: "#0B1218", border: LINE_BORDER, borderRadius: 6, padding: "6px 8px", fontSize: 12, color: INK }}>
+    <div style={{ background: C.cardHi, border: LINE_BORDER, borderRadius: 6, padding: "6px 8px", fontSize: 12, color: INK }}>
       <div style={{ color: MUTED, marginBottom: 4 }}>{xLabel(label)}</div>
       {payload.map((p) => (
         <div key={p.dataKey} style={{ display: "flex", gap: 12, justifyContent: "space-between" }}>
@@ -642,26 +639,28 @@ function ChartTip({ active, label, payload, unit, digits = 0, xLabel }: TipProps
   );
 }
 
-const page: CSSProperties = {
-  minHeight: "100vh",
+const scroller: CSSProperties = {
   height: "100vh",
   overflowY: "auto",
+  background: `radial-gradient(1200px 500px at 70% -10%, #FFFFFF 0%, rgba(255,255,255,0) 70%), ${C.bg}`,
+};
+const groupHead: CSSProperties = { font: `600 13px/1 ${FONT.text}`, color: MUTED, textTransform: "uppercase", letterSpacing: 0.8, margin: "22px 0 10px" };
+const page: CSSProperties = {
   boxSizing: "border-box",
-  padding: "24px max(24px, calc((100vw - 1200px) / 2)) 64px",
-  background: `radial-gradient(1200px 500px at 70% -10%, #13213B 0%, rgba(19,33,59,0) 70%), ${C.bg}`,
+  padding: "32px max(24px, calc((100vw - 1200px) / 2)) 64px",
   color: INK,
   font: `14px/1.55 ${FONT.text}`,
 };
 const tabBar: CSSProperties = {
   position: "sticky",
-  top: -24,
+  top: NAV_H,
   zIndex: 2,
   display: "flex",
   gap: 4,
   overflowX: "auto",
   margin: "20px 0 0",
   padding: "10px 0",
-  background: "rgba(7,12,22,0.92)",
+  background: "rgba(244,241,234,0.92)",
   backdropFilter: "blur(8px)",
   borderBottom: `1px solid ${C.border}`,
 };
@@ -677,8 +676,8 @@ const tabStyle = (on: boolean): CSSProperties => ({
   whiteSpace: "nowrap",
 });
 const stepBtn = (primary: boolean): CSSProperties => ({
-  color: primary ? C.bg : INK,
-  background: primary ? INK : "transparent",
+  color: primary ? "#FFFFFF" : INK,
+  background: primary ? C.accent : "transparent",
   border: LINE_BORDER,
   borderRadius: 8,
   padding: "8px 14px",
@@ -690,10 +689,8 @@ const card: CSSProperties = {
   border: LINE_BORDER,
   borderRadius: 14,
   padding: 18,
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
+  boxShadow: "0 1px 2px rgba(27,36,51,0.06)",
 };
-const navLink: CSSProperties = { color: MUTED, textDecoration: "none", paddingBottom: 2 };
-const pill: CSSProperties = { color: MUTED, border: LINE_BORDER, borderRadius: 999, padding: "2px 10px", fontSize: 12 };
 const th: CSSProperties = { fontWeight: 400, padding: "0 0 6px 8px", whiteSpace: "nowrap" };
 const td: CSSProperties = { padding: "6px 0 6px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums" };
 const chip = (on: boolean): CSSProperties => ({

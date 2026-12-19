@@ -15,6 +15,7 @@ import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceDot, ReferenceL
 import { postLab, type LabEvent, type LabPolicy, type LabRequest, type LabResponse, type LabRun } from "../data/lab";
 import { POLICY_COLOR } from "./panel";
 import { C, FONT } from "./theme";
+import { NAV_H, SiteNav } from "./SiteNav";
 
 const FALLBACK_COLOR = "#3E8ED0";
 const COLOR: Record<LabPolicy, string> = { uncontrolled: POLICY_COLOR.uncontrolled, baari: POLICY_COLOR.baari, baari_fallback: FALLBACK_COLOR };
@@ -22,9 +23,9 @@ const NAME: Record<LabPolicy, string> = { uncontrolled: "Today: everyone at once
 const SHORT: Record<LabPolicy, string> = { uncontrolled: "Today", baari: "Baari", baari_fallback: "Fallback only" };
 
 const HEAT = "#FFB45C"; // a heater running: a state, not a series
-const GRID = "#1A2638";
-const BAD = "#FF6369";
-const GOOD = "#3DD68C";
+const GRID = "#E3DED2";
+const BAD = C.bad;
+const GOOD = C.good;
 
 type Phase = "idle" | "cut" | "running" | "done";
 const STREETS = {
@@ -142,19 +143,13 @@ export function Lab() {
   const plugBack = () => setBackAt(Math.max((offlineAt ?? 0) + 1, minute));
 
   return (
+    <div style={scroller}>
+    <SiteNav active="lab" />
     <div style={page}>
-      <header style={{ display: "flex", alignItems: "baseline", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
-        <a href="#" style={{ ...link, fontFamily: FONT.display, fontSize: 22, color: C.accent, textDecoration: "none" }}>Baari</a>
-        <h1 style={{ margin: 0, font: `600 20px/1.2 ${FONT.display}`, color: C.ink }}>Model street lab</h1>
-        <span style={tag}>simulated · source: {data?.source ?? "sim"}</span>
-        <span style={{ flex: 1 }} />
-        <a href="#" style={link}>Street story</a>
-        <a href="#dashboard" style={link}>Dashboard</a>
-      </header>
-      <p style={{ ...muted, margin: "0 0 14px", maxWidth: 900 }}>
-        The hardware version of Baari was a 12 V model street with smart plugs and a pole unit. This is the same street in the
-        simulator. Cut the power, restore it, and watch the same evening twice. Unplug the pole unit during the evening to see the
-        plugs carry on alone. Every number comes from the engine (<code>POST /whatif</code>), not from this page.
+      <h1 style={{ margin: 0, font: `700 30px/1.15 ${FONT.display}`, color: C.ink, letterSpacing: -0.3 }}>Try it yourself</h1>
+      <p style={{ ...muted, margin: "6px 0 18px", maxWidth: 760, fontSize: 14 }}>
+        One street, two evenings side by side. Cut the power, bring it back, and see what happens with and without Baari. Halfway
+        through, unplug Baari's pole unit and watch the homes carry on alone.
       </p>
 
       <div style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 14, alignItems: "start" }}>
@@ -210,8 +205,13 @@ export function Lab() {
             <EventLog data={data} minute={minute} phase={phase} />
           </div>
           <Assumptions />
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+            <a href="#story" style={navBtn(false)}>← Watch the story</a>
+            <a href="#dashboard" style={navBtn(true)}>Next: does it work on every kind of evening? →</a>
+          </div>
         </main>
       </div>
+    </div>
     </div>
   );
 }
@@ -247,7 +247,7 @@ function Controls(props: {
   const p = props;
   const running = p.phase === "running" || p.phase === "done";
   return (
-    <aside style={{ ...card, display: "grid", gap: 14, position: "sticky", top: 14 }}>
+    <aside style={{ ...card, display: "grid", gap: 14, position: "sticky", top: NAV_H + 14 }}>
       <Field label="Street">
         <Seg options={(Object.keys(STREETS) as StreetKey[]).map((k) => ({ v: k, label: STREETS[k].homes + " homes" }))} value={p.street} onChange={p.setStreet} />
         <div style={{ ...muted, fontSize: 12, marginTop: 4 }}>
@@ -338,7 +338,7 @@ function Slider(p: { label: string; unit: string; min: number; max: number; step
 
 function Seg<T extends string | number>({ options, value, onChange }: { options: { v: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div style={{ display: "flex", gap: 2, padding: 2, background: "rgba(170,195,235,0.06)", border: `1px solid ${C.border}`, borderRadius: 10 }}>
+    <div style={{ display: "flex", gap: 2, padding: 2, background: "rgba(27,36,51,0.05)", border: `1px solid ${C.border}`, borderRadius: 10 }}>
       {options.map((o) => (
         <button
           key={String(o.v)}
@@ -352,7 +352,7 @@ function Seg<T extends string | number>({ options, value, onChange }: { options:
             borderRadius: 8,
             border: "none",
             cursor: "pointer",
-            color: o.v === value ? C.bg : "#DDE5F0",
+            color: o.v === value ? C.bg : C.ink,
             background: o.v === value ? C.ink : "transparent",
           }}
         >
@@ -382,7 +382,7 @@ function Clock(p: { phase: Phase; t: number; horizon: number; cutHours: number; 
   return (
     <div style={{ ...card, padding: "12px 16px" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-        <b data-testid="lab-clock" style={{ font: `600 18px/1.3 ${FONT.display}`, color: C.ink }}>
+        <b data-testid="lab-clock" style={{ font: `700 18px/1.3 ${FONT.display}`, color: C.ink }}>
           {head}
         </b>
         <span style={{ ...muted, fontSize: 13 }}>{sub}</span>
@@ -452,7 +452,7 @@ function StreetPanel(p: { policy: "uncontrolled" | "baari"; run: LabRun | null; 
         <span style={{ flex: 1 }} />
         {dark ? <b style={{ color: BAD, fontSize: 13 }}>{phase === "cut" ? "Power cut" : "Tripped · street dark"}</b> : live ? <span style={{ ...muted, fontSize: 13 }}>{counts.h} heating · {counts.w} waiting</span> : null}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", margin: "10px 0", maxHeight: 220 }} role="img" aria-label={`${NAME[p.policy]}: houses`}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", margin: "10px 0", maxHeight: 220, background: C.night, borderRadius: 8 }} role="img" aria-label={`${NAME[p.policy]}: houses`}>
         {Array.from({ length: n }, (_, i) => {
           const ch = states[i] ?? "o";
           const x = (i % cols) * cell;
@@ -476,21 +476,21 @@ function House(p: { x: number; y: number; size: number; state: string; p0: boole
   const w = s - pad * 2;
   const bodyTop = p.y + s * 0.38;
   const bodyH = s * 0.5;
-  const win = p.state === "h" ? HEAT : p.state === "w" ? "#2A3A55" : p.state === "o" ? "#5D6B82" : "#0A0F19";
-  const wall = p.state === "d" ? "#151C2A" : "#22304A";
+  const win = p.state === "h" ? HEAT : p.state === "w" ? "#2A2E35" : p.state === "o" ? "#4A5059" : "#111316";
+  const wall = p.state === "d" ? "#1A1D22" : "#2A2E35";
   return (
     <g>
-      <polygon points={`${p.x + pad - 2},${bodyTop} ${p.x + s / 2},${p.y + s * 0.12} ${p.x + s - pad + 2},${bodyTop}`} fill={p.state === "d" ? "#1B2333" : "#3A4A66"} />
-      <rect x={p.x + pad} y={bodyTop} width={w} height={bodyH} rx={2} fill={wall} stroke={p.noPlug ? "#97A5BA" : "none"} strokeDasharray={p.noPlug ? "2 2" : undefined} />
+      <polygon points={`${p.x + pad - 2},${bodyTop} ${p.x + s / 2},${p.y + s * 0.12} ${p.x + s - pad + 2},${bodyTop}`} fill={p.state === "d" ? "#1E2126" : "#3A3F47"} />
+      <rect x={p.x + pad} y={bodyTop} width={w} height={bodyH} rx={2} fill={wall} stroke={p.noPlug ? "#9BA1AA" : "none"} strokeDasharray={p.noPlug ? "2 2" : undefined} />
       <rect x={p.x + s / 2 - w * 0.22} y={bodyTop + bodyH * 0.22} width={w * 0.44} height={bodyH * 0.45} rx={1.5} fill={win} stroke={p.state === "w" ? "#9CC2FF" : "none"} strokeWidth={p.state === "w" ? 1.2 : 0}>
         {p.state === "h" && <title>heater on</title>}
       </rect>
       {p.state === "h" && <rect x={p.x + s / 2 - w * 0.22} y={bodyTop + bodyH * 0.22} width={w * 0.44} height={bodyH * 0.45} fill={HEAT} opacity={0.35} filter="blur(3px)" />}
       {p.p0 && (
         <g>
-          <circle cx={p.x + s - pad} cy={bodyTop + 2} r={p.big ? 8 : 4.5} fill={p.p0On ? GOOD : BAD} stroke={C.bg} strokeWidth={1.5} />
+          <circle cx={p.x + s - pad} cy={bodyTop + 2} r={p.big ? 8 : 4.5} fill={p.p0On ? GOOD : BAD} stroke={C.night} strokeWidth={1.5} />
           {p.big && (
-            <text x={p.x + s - pad} y={bodyTop + 5} textAnchor="middle" fontSize={8} fontWeight={700} fill={C.bg}>
+            <text x={p.x + s - pad} y={bodyTop + 5} textAnchor="middle" fontSize={8} fontWeight={700} fill="#FFFFFF">
               O₂
             </text>
           )}
@@ -715,8 +715,8 @@ function EventLog({ data, minute, phase }: { data: LabResponse | null; minute: n
 
 function Assumptions() {
   return (
-    <section style={{ ...card, fontSize: 12.5 }}>
-      <b style={{ color: C.ink }}>From the hardware design to this page</b>
+    <details style={{ ...card, fontSize: 12.5 }}>
+      <summary style={{ color: C.ink, fontWeight: 600, cursor: "pointer" }}>What is simulated here, and what is assumed</summary>
       <ul style={{ margin: "6px 0 0", paddingLeft: 18, color: C.muted, display: "grid", gap: 3 }}>
         <li>Lamps and fans on a 12 V street become homes with a room heat model and 1 to 2 kW heaters (assumed mix).</li>
         <li>The power resistor that made the hardware street's voltage sag becomes a street cable that drops 6% at the far end at rated load (assumed, modelled).</li>
@@ -725,18 +725,20 @@ function Assumptions() {
         <li>The fan standing in for an oxygen concentrator is a registered 0.3 kW device that Baari never delays.</li>
         <li>Everything here is simulated, seed 7. Mesh radio loss and message signing are not modelled.</li>
       </ul>
-    </section>
+      <a href="#about" style={{ color: C.link, display: "inline-block", marginTop: 6 }}>How the whole system is built →</a>
+    </details>
   );
 }
 
 // ---------------------------------------------------------------- styles
 
-const page: CSSProperties = { height: "100%", overflowY: "auto", background: C.bg, color: "#D5DEEA", font: `13px/1.5 ${FONT.text}`, padding: "18px 22px 40px", boxSizing: "border-box" };
+const scroller: CSSProperties = { height: "100%", overflowY: "auto", background: C.bg };
+const page: CSSProperties = { color: C.body, font: `13px/1.5 ${FONT.text}`, padding: "28px 24px 48px", boxSizing: "border-box", maxWidth: 1440, margin: "0 auto" };
+const navBtn = (primary: boolean): CSSProperties => ({ color: primary ? "#FFFFFF" : C.ink, background: primary ? C.accent : "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "8px 14px", textDecoration: "none", fontWeight: 600, fontSize: 13 });
 const card: CSSProperties = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: "12px 14px" };
 const muted: CSSProperties = { color: C.muted };
-const link: CSSProperties = { color: C.link, fontSize: 13 };
 const tag: CSSProperties = { fontSize: 11, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 999, padding: "1px 8px" };
 const th: CSSProperties = { textAlign: "left", fontWeight: 500, color: C.muted, padding: "4px 6px", borderBottom: `1px solid ${C.border}` };
 const td: CSSProperties = { padding: "4px 6px", borderBottom: `1px solid ${GRID}`, color: C.muted };
-const smallBtn: CSSProperties = { font: "inherit", fontSize: 13, color: "#DDE5F0", background: "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "6px 10px", cursor: "pointer" };
-const bigBtn = (color: string): CSSProperties => ({ font: `600 15px/1.2 ${FONT.text}`, color: C.bg, background: color, border: "none", borderRadius: 10, padding: "12px 14px", cursor: "pointer", width: "100%" });
+const smallBtn: CSSProperties = { font: "inherit", fontSize: 13, color: C.ink, background: "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "6px 10px", cursor: "pointer" };
+const bigBtn = (color: string): CSSProperties => ({ font: `600 15px/1.2 ${FONT.text}`, color: "#FFFFFF", background: color, border: "none", borderRadius: 10, padding: "12px 14px", cursor: "pointer", width: "100%" });

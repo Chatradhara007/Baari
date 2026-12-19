@@ -8,6 +8,8 @@ import { txHealth, txTripText } from "../data/insights";
 import type { World } from "../data/telemetry";
 import { muted, panel, POLICY_COLOR, TONE } from "./panel";
 import { useUi } from "./uiStore";
+import { NAV_H } from "./SiteNav";
+import { C } from "./theme";
 
 const SPARK_MIN = 30;
 
@@ -20,7 +22,7 @@ function Sparkline({ values, max }: { values: number[]; max: number }) {
   return (
     <svg width={w} height={h} style={{ display: "block", marginTop: 4 }}>
       <line x1={0} x2={w} y1={y(100)} y2={y(100)} stroke="#E5484D" strokeDasharray="3 3" strokeWidth={1} opacity={0.6} />
-      <polyline points={pts} fill="none" stroke="#E6EDF3" strokeWidth={1.5} />
+      <polyline points={pts} fill="none" stroke={C.ink} strokeWidth={1.5} />
     </svg>
   );
 }
@@ -41,12 +43,12 @@ export function TxCard({ world }: { world: World }) {
     </div>
   );
   return (
-    <div data-testid="tx-card" style={{ ...panel, position: "fixed", top: 62, right: 12, width: 250 }}>
+    <div data-testid="tx-card" style={{ ...panel, position: "fixed", top: NAV_H + 62, right: 12, width: 250 }}>
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <b>Transformer {recording.dtId}</b>
         <button
           onClick={() => useUi.getState().setTxOpen(false)}
-          style={{ font: "inherit", color: "#cfd8e0", background: "none", border: 0, cursor: "pointer" }}
+          style={{ font: "inherit", color: C.body, background: "none", border: 0, cursor: "pointer" }}
           aria-label="Close"
         >
           ×

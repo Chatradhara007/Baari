@@ -37,7 +37,7 @@ const LANE_W = 6;
 export const MOON_DIR = new Vector3(10, 30, -20).normalize();
 const SKY_R = 1500;
 /** FOG_COLOR in Street.tsx (not imported: Street imports this file). Mountain feet fade into it. */
-const FOG_HEX = "#0E1820";
+const FOG_HEX = "#8C9BAB";
 
 /** Paints every vertex of a geometry one colour (non-indexed or indexed both fine). */
 function tint(g: BufferGeometry, color: Color | string): BufferGeometry {
@@ -238,8 +238,8 @@ function mountains(seed: number, radius: number, base: number, peak: number, col
 function skyDome(): BufferGeometry {
   const g = new SphereGeometry(SKY_R, 32, 16);
   const pos = g.getAttribute("position");
-  const zenith = new Color("#03060B");
-  const horizon = new Color("#132332");
+  const zenith = new Color("#5F7690");
+  const horizon = new Color("#C4CCD4");
   const col = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
     const t = Math.max(0, pos.getY(i) / SKY_R);
@@ -327,9 +327,9 @@ export function buildSurroundings(seed: number) {
 
   // Mountains (no fog: they are what you see beyond it), two ridges for depth.
   const far = mergeGeometries([
-    mountains(seed + 1, 620, 60, 170, { rock: "#1A2633", snow: "#5D7086" }),
+    mountains(seed + 1, 620, 60, 170, { rock: "#7D8C9C", snow: "#E4E9EE" }),
   ]);
-  const near = mountains(seed + 2, 430, 10, 95, { rock: "#0F1922", snow: "#3F5064" });
+  const near = mountains(seed + 2, 430, 10, 95, { rock: "#5F6E7E", snow: "#D2DAE2" });
   add(far, mat(new MeshBasicMaterial({ vertexColors: true, fog: false })), "mountains-far");
   add(near, mat(new MeshBasicMaterial({ vertexColors: true, fog: false })), "mountains-near");
 
@@ -338,10 +338,11 @@ export function buildSurroundings(seed: number) {
   sky.renderOrder = -1;
   const starPts = new Points(stars(seed), mat(new PointsMaterial({ color: "#DDE6F0", size: 1.6, sizeAttenuation: false, fog: false, depthWrite: false })));
   starPts.name = "stars";
+  starPts.visible = false; // dusk: too light for stars
   root.add(starPts);
   const moon = add(
     new SphereGeometry(28, 24, 12).translate(...(MOON_DIR.clone().multiplyScalar(SKY_R - 80).toArray() as [number, number, number])),
-    mat(new MeshBasicMaterial({ color: new Color("#E9EEF4").multiplyScalar(1.6), fog: false })),
+    mat(new MeshBasicMaterial({ color: new Color("#F4F6F8").multiplyScalar(1.1), fog: false })),
     "moon",
   );
   moon.renderOrder = -1;

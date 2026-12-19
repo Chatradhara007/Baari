@@ -2,6 +2,7 @@
 import { Bar, BarChart, Cell, Tooltip, XAxis, YAxis } from "recharts";
 import type { World } from "../data/telemetry";
 import { muted, panel, POLICY_COLOR } from "./panel";
+import { C } from "./theme";
 
 export interface PolicyValue {
   world: World;
@@ -22,7 +23,7 @@ export function PolicyBars({ label, unit, digits, data, width = 284 }: { label: 
       </figcaption>
       <BarChart width={width} height={96} data={data} layout="vertical" margin={{ top: 0, right: 0, bottom: 0, left: 0 }} barCategoryGap={2}>
         <XAxis type="number" hide domain={[0, max > 0 ? max : 1]} />
-        <YAxis type="category" dataKey="world" width={92} tickLine={false} axisLine={false} tick={{ fill: "#cfd8e0", fontSize: 11 }} />
+        <YAxis type="category" dataKey="world" width={92} tickLine={false} axisLine={false} tick={{ fill: C.body, fontSize: 11 }} />
         {/* Values on a right-hand axis, so a zero (no bar) still shows its number. */}
         <YAxis
           yAxisId="values"
@@ -32,11 +33,11 @@ export function PolicyBars({ label, unit, digits, data, width = 284 }: { label: 
           width={52}
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#cfd8e0", fontSize: 11 }}
+          tick={{ fill: C.body, fontSize: 11 }}
           tickFormatter={(w: string) => fmt(data.find((d) => d.world === w)?.value ?? null, digits)}
         />
         <Tooltip
-          cursor={{ fill: "rgba(230,237,243,0.06)" }}
+          cursor={{ fill: "rgba(27,36,51,0.072)" }}
           content={({ active, payload }) => {
             if (!active || !payload?.length) return null;
             const d = payload[0].payload as PolicyValue;

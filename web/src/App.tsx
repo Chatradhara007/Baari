@@ -6,13 +6,17 @@ import { HoverCard } from "./ui/HoverCard";
 import { Legend } from "./ui/Legend";
 import { TxCard } from "./ui/TxCard";
 import { ViewBar } from "./ui/ViewBar";
-import { WhatIf } from "./ui/WhatIf";
 import { FeedBadge } from "./ui/FeedBadge";
 import { startFeed } from "./data/feed";
 import { Story } from "./ui/Story";
 import { useUi } from "./ui/uiStore";
 import { Explore } from "./ui/Explore";
 import { DEBUG } from "./ui/debug";
+import { SiteNav } from "./ui/SiteNav";
+import { WhatIf } from "./ui/WhatIf";
+
+/** The old what-if panel stays for `?whatif` (scripts/whatif-check.mjs) and `?debug`; visitors use the lab (#lab). */
+const SHOW_WHATIF = DEBUG || new URLSearchParams(location.search).has("whatif");
 
 /**
  * Debug query params: `world` (which world the street shows), `t` (start at simMin t), `play`,
@@ -34,6 +38,16 @@ export function App() {
   const world = useUi((s) => s.world);
   const mode = useTelemetry((s) => s.mode);
   const story = useUi((s) => s.story) && mode === "replay";
+  const intro = useUi((s) => s.intro);
+  // #story (the header's "1 Watch") skips the landing screen and starts the story.
+  useEffect(() => {
+    const sync = () => {
+      if (location.hash === "#story") useUi.getState().setStory(true);
+    };
+    sync();
+    addEventListener("hashchange", sync);
+    return () => removeEventListener("hashchange", sync);
+  }, []);
   useEffect(() => {
     const stopFeed = startFeed({
       forceReplay: replay,
@@ -53,6 +67,7 @@ export function App() {
   return (
     <>
       <Street world={world} />
+      {!DEBUG && <SiteNav active={story && intro ? null : "story"} overlay />}
       {story ? (
         <Story />
       ) : (
@@ -61,7 +76,7 @@ export function App() {
           {DEBUG && <FeedBadge floating />}
           <ViewBar />
           <Legend />
-          <WhatIf />
+          {SHOW_WHATIF && <WhatIf />}
         </>
       )}
       <TxCard world={world} />
