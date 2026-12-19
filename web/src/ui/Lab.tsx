@@ -11,7 +11,7 @@
  * so every line is also named at its end, "fallback only" is dashed, and each street panel carries its name.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { postLab, type LabEvent, type LabPolicy, type LabRequest, type LabResponse, type LabRun } from "../data/lab";
 import { POLICY_COLOR } from "./panel";
 import { C, FONT } from "./theme";
@@ -21,8 +21,6 @@ const COLOR: Record<LabPolicy, string> = { uncontrolled: POLICY_COLOR.uncontroll
 const NAME: Record<LabPolicy, string> = { uncontrolled: "Today: everyone at once", baari: "Baari", baari_fallback: "Baari, no pole unit at all" };
 const SHORT: Record<LabPolicy, string> = { uncontrolled: "Today", baari: "Baari", baari_fallback: "Fallback only" };
 
-/** End-label offsets so the Baari and fallback names don't sit on each other when the lines run close. */
-const LABEL_DY: Record<LabPolicy, number> = { uncontrolled: 4, baari: 14, baari_fallback: -6 };
 const HEAT = "#FFB45C"; // a heater running: a state, not a series
 const GRID = "#1A2638";
 const BAD = "#FF6369";
@@ -585,16 +583,10 @@ function LoadChart({ data, t, phase, offlineAt, backAt }: { data: LabResponse | 
                 strokeDasharray={p === "baari_fallback" ? "5 4" : undefined}
                 dot={false}
                 isAnimationActive={false}
-                label={(props: { index?: number; x?: number | string; y?: number | string }) =>
-                  props.index === shown.length - 1 && shown.length > 0 ? (
-                    <text key={p} x={Number(props.x) + 6} y={Number(props.y) + LABEL_DY[p]} fill={C.ink} fontSize={11}>
-                      {SHORT[p]}
-                    </text>
-                  ) : (
-                    <g key={`${p}-${props.index}`} />
-                  )
-                }
               />
+            ))}
+            {endLabels(shown).map((l) => (
+              <ReferenceDot key={l.p} x={l.t} y={l.y} r={0} ifOverflow="visible" label={{ value: SHORT[l.p], fill: C.ink, fontSize: 11, position: "right" }} />
             ))}
           </LineChart>
         </ResponsiveContainer>
@@ -602,6 +594,16 @@ function LoadChart({ data, t, phase, offlineAt, backAt }: { data: LabResponse | 
       {!live && <div style={{ ...muted, fontSize: 12 }}>The chart fills in once the power is back.</div>}
     </section>
   );
+}
+
+/** Names at the end of each line, pushed apart (in % of rating, about 1 px each) so they never overlap. */
+function endLabels(rows: { t: number; uncontrolled: number; baari: number; baari_fallback: number }[]) {
+  const last = rows[rows.length - 1];
+  if (!last) return [];
+  const GAP = 16;
+  const items = (["uncontrolled", "baari", "baari_fallback"] as const).map((p) => ({ p, t: last.t, y: last[p] })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < items.length; i++) items[i].y = Math.max(items[i].y, items[i - 1].y + GAP);
+  return items;
 }
 
 // ---------------------------------------------------------------- results
