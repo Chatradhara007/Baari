@@ -38,6 +38,7 @@ export function Household() {
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(5);
+  const [tab, setTab] = useState<"app" | "telegram">("app");
 
   useEffect(() => {
     const ac = new AbortController();
@@ -123,6 +124,15 @@ export function Household() {
                   ))}
                 </div>
               </Control>
+              <div style={{ background: C.cardHi, border: `1px solid ${C.border}`, borderRadius: 12, padding: "12px 14px", maxWidth: 520 }}>
+                <div style={{ fontWeight: 600, color: C.ink }}>No smart plug? Telegram works too.</div>
+                <div style={{ fontSize: 13.5, color: C.muted, marginTop: 4 }}>
+                  The bot sends each family their turn in English and Hindi, with a Hindi voice note read by Amazon Polly. The "Telegram bot" tab shows
+                  the messages this home would get tonight. To try the real bot, open{" "}
+                  <a href="https://t.me/WinterBaariBot" target="_blank" rel="noreferrer" style={{ color: C.link }}>@WinterBaariBot</a> and send{" "}
+                  <code style={{ font: `500 12.5px ${FONT.mono}` }}>/join DT-07</code>. Your phone then plays a real home in a live simulated evening.
+                </div>
+              </div>
               <p style={{ margin: 0, fontSize: 12.5, color: C.faint, maxWidth: 520 }}>
                 Simulated street: {REQUEST.homes} homes on a {REQUEST.ratedKva} kVA transformer, {REQUEST.tempC} °C outside, power back after a {REQUEST.cutHours} h
                 cut. A tripped transformer is switched back on after {REQUEST.recloseAfterMin} min. Room temperatures are the ones the plug reported at its last turn
@@ -132,7 +142,19 @@ export function Household() {
           )}
         </section>
 
-        <Phone>{data && me !== null && run ? <Screen data={data} world={world} me={me} t={Math.floor(t)} /> : <Loading error={error} />}</Phone>
+        <div style={{ alignSelf: "start", position: "sticky", top: 72, display: "grid", gap: 10, justifyItems: "center" }}>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button style={chip(tab === "app")} onClick={() => setTab("app")} data-tab="app">Baari app</button>
+            <button style={chip(tab === "telegram")} onClick={() => setTab("telegram")} data-tab="telegram">Telegram bot</button>
+          </div>
+          <Phone>
+            {data && me !== null && run ? (
+              tab === "app" ? <Screen data={data} world={world} me={me} t={Math.floor(t)} /> : <TelegramChat data={data} world={world} me={me} t={Math.floor(t)} />
+            ) : (
+              <Loading error={error} />
+            )}
+          </Phone>
+        </div>
       </main>
     </div>
   );
@@ -256,6 +278,73 @@ function Screen({ data, world, me, t }: { data: LabResponse; world: World; me: n
   );
 }
 
+/**
+ * The same evening as @WinterBaariBot would tell it to this home. The words follow
+ * lambdas/telegram/messages.py (English, then Hindi); the numbers come from the turn events.
+ */
+function TelegramChat({ data, world, me, t }: { data: LabResponse; world: World; me: number; t: number }) {
+  const run = data.policies[world];
+  const id = run.homeFrames.ids[me];
+  const msgs: { tMin: number; text: string; voice?: boolean }[] = [];
+  if (world === "baari") {
+    msgs.push({ tMin: -1, text: `You are home ${me + 1} on DT-07 (simulated feeder).\nआप अब DT-07 पर एक घर हैं।\n\nWhen the power comes back, wait here for your turn.` });
+    msgs.push({ tMin: 0, voice: true, text: "Power returns soon. Please don't switch your heater on yet: wait here for your turn, coldest homes first, so the transformer doesn't trip.\nबिजली जल्द लौटेगी। अभी हीटर चालू न करें, यहाँ अपनी बारी का इंतज़ार करें।" });
+    for (const e of run.events) {
+      if (e.homeId !== id || e.tMin > t) continue;
+      if (e.type === "grant") {
+        const why =
+          typeof e.tInC === "number" && typeof e.deficitC === "number" && typeof e.waitedMin === "number"
+            ? `\n\nYour room is ${e.tInC} °C, ${e.deficitC} °C below your comfort level; you waited ${e.waitedMin} min.\nआपका कमरा ${e.tInC} °C है; आपने ${e.waitedMin} मिनट इंतज़ार किया।`
+            : "";
+        msgs.push({ tMin: e.tMin, voice: true, text: `Your turn: switch your heater on now.\nआपकी बारी: अभी हीटर चालू करें।${why}` });
+      } else if (e.type === "revoke") {
+        msgs.push({
+          tMin: e.tMin,
+          text: (e.reason ?? "").startsWith("rotated")
+            ? "Please switch your heater off now, so a colder home can warm up. You'll get another turn.\nकृपया अभी हीटर बंद करें, ताकि ज़्यादा ठंडे घर को गर्मी मिल सके। आपकी बारी फिर आएगी।"
+            : "Please switch your heater off now: the transformer is overloaded.\nकृपया अभी हीटर बंद करें, ट्रांसफ़ॉर्मर पर लोड ज़्यादा है।",
+        });
+      } else if (e.type === "served") {
+        msgs.push({ tMin: e.tMin, text: "You're warm now. Please switch the heater off so others get their turn. Thank you!\nआपका कमरा गर्म हो गया है। कृपया हीटर बंद करें ताकि दूसरों की बारी आ सके। धन्यवाद!" });
+      }
+    }
+  }
+  const shown = msgs.filter((m) => m.tMin <= t).slice(-6);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }} data-testid="homes-telegram">
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px 10px", borderBottom: "1px solid #D5DEE6", background: "#fff" }}>
+        <span style={{ width: 34, height: 34, borderRadius: 17, background: C.accent, color: "#fff", display: "grid", placeItems: "center", fontWeight: 700 }}>B</span>
+        <span style={{ lineHeight: 1.2 }}>
+          <b style={{ fontSize: 14, color: C.ink }}>Winter Baari Bot</b>
+          <span style={{ display: "block", fontSize: 12, color: "#7C8B99" }}>bot · @WinterBaariBot</span>
+        </span>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflow: "hidden", background: "#DCE6EE", padding: "12px 12px 16px", display: "flex", flexDirection: "column", gap: 8, justifyContent: "flex-end" }}>
+        {world !== "baari" ? (
+          <div style={{ alignSelf: "center", background: "rgba(27,36,51,0.55)", color: "#fff", fontSize: 12.5, borderRadius: 10, padding: "6px 10px", textAlign: "center" }}>
+            Today there is no Baari: nobody tells this family when to switch on or off.
+          </div>
+        ) : (
+          shown.map((m, i) => (
+            <div key={i} style={{ alignSelf: "flex-start", maxWidth: "88%", display: "grid", gap: 4, flex: "none", justifyItems: "start" }}>
+              <div style={{ background: "#fff", borderRadius: "14px 14px 14px 4px", padding: "8px 10px 6px", fontSize: 13, lineHeight: 1.4, color: "#1B2433", whiteSpace: "pre-line", boxShadow: "0 1px 1px rgba(0,0,0,0.08)" }}>
+                {m.text}
+                <div style={{ textAlign: "right", fontSize: 10.5, color: "#8A9AA8", marginTop: 2 }}>{m.tMin < 0 ? "before the cut" : `+${Math.round(m.tMin)} min`}</div>
+              </div>
+              {m.voice && (
+                <div style={{ background: "#fff", borderRadius: 14, padding: "7px 10px", fontSize: 12, color: "#3D6A94", display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
+                  <span style={{ width: 26, height: 26, borderRadius: 13, background: "#3D8FD1", color: "#fff", display: "grid", placeItems: "center", fontSize: 11 }}>▶</span>
+                  Hindi voice note · Amazon Polly
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Room temperature the plug reported in a turn event, if it carries one. */
 function roomC(e: LabEvent): number | null {
   if (typeof e.tInC === "number") return e.tInC;
@@ -287,12 +376,12 @@ function word(e: LabEvent): string | null {
 
 function Phone({ children }: { children: ReactNode }) {
   return (
-    <div style={{ alignSelf: "start", position: "sticky", top: 80, width: 380, height: 780, borderRadius: 52, background: C.ink, padding: 12, boxSizing: "border-box", boxShadow: "0 30px 60px -20px rgba(27,36,51,0.45)" }}>
+    <div style={{ width: 380, height: 780, borderRadius: 52, background: C.ink, padding: 12, boxSizing: "border-box", boxShadow: "0 30px 60px -20px rgba(27,36,51,0.45)" }}>
       <div style={{ width: "100%", height: "100%", borderRadius: 42, background: C.card, overflow: "hidden", display: "flex", flexDirection: "column" }}>
         <div style={{ height: 34, display: "flex", justifyContent: "center", alignItems: "center", flex: "none" }}>
           <div style={{ width: 110, height: 24, borderRadius: 12, background: C.ink }} />
         </div>
-        <div style={{ flex: 1, overflowY: "auto" }}>{children}</div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>{children}</div>
       </div>
     </div>
   );
