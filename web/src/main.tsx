@@ -3,17 +3,17 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./index.css";
 
-const Evidence = lazy(() => import("./ui/Evidence").then((m) => ({ default: m.Evidence })));
+const Dashboard = lazy(() => import("./ui/Dashboard").then((m) => ({ default: m.Dashboard })));
 
-/** Two pages: the street (default) and #evidence. */
+/** Two pages: the street (default) and the dashboard (#dashboard; #evidence is the old name). */
 function Root() {
   const hash = useSyncExternalStore(
     (cb) => (addEventListener("hashchange", cb), () => removeEventListener("hashchange", cb)),
     () => location.hash,
   );
-  return hash === "#evidence" ? (
+  return hash === "#dashboard" || hash === "#evidence" ? (
     <Suspense fallback={null}>
-      <Evidence />
+      <Dashboard />
     </Suspense>
   ) : (
     <App />

@@ -41,11 +41,25 @@ export interface PolicyMetrics {
   homesNeverWarm: number;
 }
 
+/** One value per simulated minute after restoration (docs/contracts.md, `trace`). */
+export interface PolicyTrace {
+  tMin: number[];
+  loadPct: number[];
+  powerOn: boolean[];
+}
+
 export interface WhatifResponse {
   source: Source;
   scenario: Record<string, unknown>;
   elapsedMs: number;
-  policies: Partial<Record<World, { metrics: PolicyMetrics }>>;
+  policies: Partial<Record<World, { metrics: PolicyMetrics; trace: PolicyTrace | null }>>;
+}
+
+function parseTrace(v: unknown): PolicyTrace | null {
+  if (!isObj(v) || !Array.isArray(v.tMin) || !Array.isArray(v.loadPct)) return null;
+  if (!v.tMin.every(isNum) || !v.loadPct.every(isNum) || v.tMin.length !== v.loadPct.length) return null;
+  const powerOn = Array.isArray(v.powerOn) && v.powerOn.length === v.tMin.length ? v.powerOn.map(Boolean) : v.tMin.map(() => true);
+  return { tMin: v.tMin as number[], loadPct: v.loadPct as number[], powerOn };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -67,7 +81,7 @@ export function parseWhatif(raw: unknown): WhatifResponse {
     const p = raw.policies[w];
     if (p === undefined) continue;
     if (!isObj(p) || !isMetrics(p.metrics)) throw new Error(`policies.${w}.metrics does not match the contract`);
-    policies[w] = { metrics: p.metrics };
+    policies[w] = { metrics: p.metrics, trace: parseTrace(p.trace) };
   }
   if (!Object.keys(policies).length) throw new Error("response has no known policies");
   return {
@@ -81,7 +95,7 @@ export function parseWhatif(raw: unknown): WhatifResponse {
 const TIMEOUT_MS = 30_000;
 
 /** POST /whatif. Throws an Error with a message fit to show the user. */
-export async function postWhatif(req: WhatifRequest, signal?: AbortSignal): Promise<WhatifResponse> {
+export async function postWhatif(req: WhatifRequest & { scenario?: string }, signal?: AbortSignal): Promise<WhatifResponse> {
   if (!API_BASE) throw new Error("VITE_API_BASE is not set: add it to web/.env.local (see web/.env.example)");
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   let res: Response;
@@ -178,6 +192,89 @@ export interface Stat {
 /** policy -> metric -> Stat. */
 export type EvidenceTable = Record<string, Record<string, Stat>>;
 
+/** /evidence `headline`: the study's one result at one adoption level, per policy, with `line` + `caveat`. */
+export interface Headline {
+  adoptionPct: number;
+  evenings: number;
+  tripRatePct: Partial<Record<World, number>>;
+  darkHomeMinMean: Partial<Record<World, number>>;
+  overloadMin100Mean: Partial<Record<World, number>>;
+  homesNeverHeatedMean: Partial<Record<World, number>>;
+  peakHotSpotCMean: Partial<Record<World, number>>;
+  tripHotSpotC: number;
+  line: string;
+  caveat: string;
+}
+
+const perPolicy = (v: unknown): Partial<Record<World, number>> =>
+  isObj(v) ? Object.fromEntries(WORLDS.filter((w) => isNum(v[w])).map((w) => [w, v[w] as number])) : {};
+
+function parseHeadline(h: unknown): Headline | null {
+  if (!isObj(h) || typeof h.line !== "string" || typeof h.caveat !== "string") return null;
+  if (!isNum(h.adoptionPct) || !isNum(h.evenings) || !isNum(h.tripHotSpotC)) return null;
+  return {
+    adoptionPct: h.adoptionPct,
+    evenings: h.evenings,
+    tripRatePct: perPolicy(h.tripRatePct),
+    darkHomeMinMean: perPolicy(h.darkHomeMinMean),
+    overloadMin100Mean: perPolicy(h.overloadMin100Mean),
+    homesNeverHeatedMean: perPolicy(h.homesNeverHeatedMean),
+    peakHotSpotCMean: perPolicy(h.peakHotSpotCMean),
+    tripHotSpotC: h.tripHotSpotC,
+    line: h.line,
+    caveat: h.caveat,
+  };
+}
+
+/** POST /restore-check (docs/contracts.md): all at once vs with Baari, and a verdict. */
+export type Verdict = "trip_unless_staged" | "safe" | "trips_anyway";
+export interface RestoreSide {
+  trips: number;
+  firstTripMin: number | null;
+  peakPct: number;
+  overloadMin100: number;
+  darkHomeMin: number;
+  heatDeliveredKwh: number;
+  maxWaitMin: number;
+  homesNeverHeated: number;
+}
+export interface RestoreCheck {
+  source: Source;
+  scenario: Record<string, unknown>;
+  verdict: Verdict;
+  allAtOnce: RestoreSide;
+  withBaari: RestoreSide;
+  summary: string;
+}
+
+function parseSide(v: unknown, where: string): RestoreSide {
+  if (!isObj(v)) throw new Error(`/restore-check: no ${where}`);
+  const keys = ["trips", "peakPct", "overloadMin100", "darkHomeMin", "heatDeliveredKwh", "maxWaitMin", "homesNeverHeated"] as const;
+  for (const k of keys) if (!isNum(v[k])) throw new Error(`/restore-check: ${where}.${k} is missing`);
+  if (!numOrNull(v.firstTripMin)) throw new Error(`/restore-check: ${where}.firstTripMin is not a number or null`);
+  return v as unknown as RestoreSide;
+}
+
+export function parseRestoreCheck(raw: unknown): RestoreCheck {
+  if (!isObj(raw)) throw new Error("/restore-check is not a JSON object");
+  if (raw.source !== "sim" && raw.source !== "real") throw new Error("/restore-check has no valid source field");
+  const verdict = raw.verdict;
+  if (verdict !== "trip_unless_staged" && verdict !== "safe" && verdict !== "trips_anyway") throw new Error("/restore-check has no verdict");
+  return {
+    source: raw.source,
+    scenario: isObj(raw.scenario) ? raw.scenario : {},
+    verdict,
+    allAtOnce: parseSide(raw.allAtOnce, "allAtOnce"),
+    withBaari: parseSide(raw.withBaari, "withBaari"),
+    summary: typeof raw.summary === "string" ? raw.summary : "",
+  };
+}
+
+export type CheckRequest = Partial<Omit<WhatifRequest, "seed">> & { scenario?: string };
+
+export const postRestoreCheck = async (req: CheckRequest): Promise<RestoreCheck> =>
+  parseRestoreCheck(await call("/restore-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req) }, 20_000));
+
 /** GET /evidence (docs/contracts.md): the Monte Carlo study, blended and split by adoption level. */
 export interface Evidence {
   source: Source;
@@ -185,8 +282,8 @@ export interface Evidence {
   seeds: number;
   table: EvidenceTable;
   byAdoption: Record<string, { n: number; table: EvidenceTable }>;
-  /** One-sentence result and its caveat, written by the study's aggregate step (absent on older studies). */
-  headline: { line: string; caveat: string } | null;
+  /** The study's one result at 30 % adoption, written by its aggregate step (absent on older studies). */
+  headline: Headline | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -214,8 +311,7 @@ export function parseEvidence(raw: unknown): Evidence {
       if (isObj(v) && typeof v.n === "number") byAdoption[level] = { n: v.n, table: parseTable(v.table, `byAdoption.${level}`) };
     }
   }
-  const h = raw.headline;
-  const headline = isObj(h) && typeof h.line === "string" && typeof h.caveat === "string" ? { line: h.line, caveat: h.caveat } : null;
+  const headline = parseHeadline(raw.headline);
   return { source: raw.source, studyId: raw.studyId, seeds: raw.seeds, table: parseTable(raw.table, "table"), byAdoption, headline };
 }
 

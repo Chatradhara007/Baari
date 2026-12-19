@@ -54,7 +54,7 @@ export function Evidence() {
   );
 }
 
-function Study({ ev }: { ev: EvidenceData }) {
+export function Study({ ev }: { ev: EvidenceData }) {
   const lead = ev.byAdoption[LEAD_ADOPTION];
   const others = Object.keys(ev.byAdoption)
     .filter((k) => k !== LEAD_ADOPTION)

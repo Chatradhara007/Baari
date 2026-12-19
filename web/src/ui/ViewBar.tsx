@@ -39,8 +39,8 @@ export function ViewBar() {
           </button>
         </>
       )}
-      <a href="#evidence" style={{ ...btn(false), textDecoration: "none" }} data-testid="evidence-link">
-        Evidence
+      <a href="#dashboard" style={{ ...btn(false), textDecoration: "none" }} data-testid="evidence-link">
+        Dashboard
       </a>
     </div>
   );
