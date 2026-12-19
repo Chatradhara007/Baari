@@ -1,5 +1,7 @@
 # Video script (target 2:45, hard limit 3:00)
 
+Shabnam is an illustration (say so in the on-screen caption); the quote and the figure are real and cited.
+
 Rule: **never say or type a number that isn't on screen.** Read every figure off the dashboard, the API or the
 console at recording time. If the study is rerun, the numbers change and the script still holds.
 Shots marked AWS come from `infra/SHOTS.md`; record them in one demo run so the `runId` matches.
@@ -10,7 +12,7 @@ the lab, walk mode and the other tabs stay out of the video.
 
 | Time | On screen | Voice-over |
 |---|---|---|
-| 0:00-0:15 | Black, then the KPDCL quote and "1,043 transformers damaged in November 2024" with the Rising Kashmir source line, over the 3D street at dusk | "A January night in Kashmir. The power has been off for three hours. Kashmir's own power utility says the line snaps again within 15 or 20 minutes because every heater switches on at once. One month, over a thousand transformers." |
+| 0:00-0:15 | Black, then the KPDCL quote and "1,043 transformers damaged in November 2024" with the Rising Kashmir source line, over the 3D street at dusk | "A January night in Pulwama. Shabnam's father sleeps on an oxygen concentrator, and the power has been off for three hours. Kashmir's own power utility says the line snaps again within 15 or 20 minutes because every heater switches on at once. One month, over a thousand transformers." |
 | 0:15-0:30 | Landing page, then story step 3: power returns, the meter jumps past 150%, TRIPPED | "This is what happens today. Power comes back, every heater starts in the same second, and the transformer trips. The street goes dark again." |
 | 0:30-1:00 | Story step 4: Baari turns, the meter holds below 100%, windows light in turns | "Baari gives homes turns, coldest first. It only grants what the transformer can carry, and takes back the newest turn before anything trips." |
 | 1:00-1:25 | For homes page at phone size: "You're #3 in line", then "Your heater is on"; then a real phone (AWS shots 1 and 4): Telegram "Your turn" with the Hindi voice note | "For a family, nothing new to learn. The plug switches the heater; the phone says where they are in line and why. Without a plug, the same turns arrive on Telegram, in Hindi too. This phone is a real home inside a simulated street." |
