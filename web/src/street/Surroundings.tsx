@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo } from "react";
 import {
+  MathUtils,
   BackSide,
   BoxGeometry,
   BufferAttribute,
@@ -141,8 +142,12 @@ function neighbourhood(seed: number) {
   const lit: BufferGeometry[] = [];
   for (const l of clear) {
     const h = 0.3 + l.floors * 3.0;
-    walls.push(boxGeo(l.w, h, l.d, l.x, h / 2, l.z, WALLS[Math.floor(rand() * WALLS.length)]));
-    roofs.push(gableRoof(l.w, l.d, range(rand, 2.2, 3.2), l.x, h, l.z, ROOFS[Math.floor(rand() * ROOFS.length)]));
+    // Aerial perspective: the neighbourhood is washed toward the fog, more with distance from the
+    // street, so it reads as a quiet backdrop and the street and its transformer stand out.
+    const haze = MathUtils.clamp(0.45 + Math.hypot(l.x - 30, l.z) / 120, 0.45, 0.9);
+    const hazed = (c: string) => "#" + new Color(c).lerp(new Color(FOG_HEX), haze).getHexString();
+    walls.push(boxGeo(l.w, h, l.d, l.x, h / 2, l.z, hazed(WALLS[Math.floor(rand() * WALLS.length)])));
+    roofs.push(gableRoof(l.w, l.d, range(rand, 2.2, 3.2), l.x, h, l.z, hazed(ROOFS[Math.floor(rand() * ROOFS.length)])));
     // Windows on the front, a few lit (other transformers have power tonight).
     const zf = l.z + (l.face * l.d) / 2 + l.face * 0.06;
     const n = Math.max(2, Math.floor(l.w / 2.6));
@@ -151,12 +156,12 @@ function neighbourhood(seed: number) {
         const wx = l.x - l.w / 2 + (l.w / n) * (i + 0.5);
         const wy = 0.3 + f * 3.0 + 1.5;
         // Lit: two panes with a mullion gap, as the old wooden windows have. Dark: one pane.
-        const isLit = rand() < 0.22;
+        const isLit = rand() < 0.1;
         const pane = isLit
           ? mergeGeometries([0.24, -0.24].map((dx) => new PlaneGeometry(0.42, 1.15).translate(wx + dx, wy, zf)))
           : new PlaneGeometry(0.9, 1.15).translate(wx, wy, zf);
         if (l.face < 0) pane.translate(-wx, -wy, -zf).rotateY(Math.PI).translate(wx, wy, zf);
-        (isLit ? lit : walls).push(tint(pane, isLit ? "#FFB566" : DARK_PANE));
+        (isLit ? lit : walls).push(tint(pane, isLit ? "#FFB566" : hazed(DARK_PANE)));
       }
     }
   }

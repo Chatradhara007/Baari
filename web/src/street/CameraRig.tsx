@@ -2,7 +2,7 @@
  * Camera presets (Hero, Aerial plan, Close TX), Free look and Reset. Presets ease in over
  * 0.8 s. Free look orbits the middle of the street a full 360 deg (Surroundings.tsx fills
  * every direction), kept above the roofs and inside the fog's reach by polar and distance
- * limits. Close TX adds a dim inspection light at the TX.
+ * limits. Walk puts you in the lane at eye height. Close TX adds a dim inspection light at the TX.
  * `?cam=px,py,pz,tx,ty,tz` (shot script) overrides the first view.
  */
 import { OrbitControls } from "@react-three/drei";
@@ -20,7 +20,10 @@ interface Pose {
 }
 
 const UP = new Vector3(0, 1, 0);
-export const FOG_DENSITY = 0.011;
+export const FOG_DENSITY = 0.013;
+/** Walk: eye height and the part of the lane you can walk (the street is x 0..60, the lane z +-3). */
+const EYE_Y = 1.7;
+const WALK = { minX: -4, maxX: 64, halfZ: 2.4, speed: 4, turn: 1.6 };
 
 export const POSES: Record<Exclude<View, "free">, Pose> = {
   // High over the south row: the north row's windows, every chimney, the wires and the TX in one frame.
@@ -28,6 +31,8 @@ export const POSES: Record<Exclude<View, "free">, Pose> = {
   // Straight down on the lane; screen-up is -z so x runs left to right (south row on top).
   aerial: { position: new Vector3(30, 58, 0), target: new Vector3(30, 0, 0), up: new Vector3(0, 0, -1), fog: 0.004 },
   tx: { position: new Vector3(15.5, 6.5, 2.4), target: new Vector3(TX_POS.x, 5.6, TX_POS.z), up: UP, fog: FOG_DENSITY },
+  // Standing in the lane at the west end, eye height, looking east down the street.
+  walk: { position: new Vector3(3, EYE_Y, 0), target: new Vector3(13, EYE_Y, 0), up: UP, fog: FOG_DENSITY },
 };
 
 /** Free look orbits this point: the middle of the lane, a little above it. */
@@ -62,9 +67,11 @@ export function CameraRig() {
   const freeFrom = useRef<Pose>(POSES.hero);
   // Free look's controls mount once the camera has eased into the orbit.
   const [orbiting, setOrbiting] = useState(false);
+  const [walking, setWalking] = useState(false);
 
   useEffect(() => {
     setOrbiting(false);
+    setWalking(false);
     if (view === "free") {
       const from: Pose = { position: camera.position.clone(), target: target.clone(), up: camera.up.clone(), fog: (scene.fog as FogExp2).density };
       tween.current = { from, to: orbitStart(freeFrom.current), t: 0 };
@@ -102,6 +109,7 @@ export function CameraRig() {
     if (tw.t >= 1) {
       tween.current = null;
       if (view === "free") setOrbiting(true);
+      if (view === "walk") setWalking(true);
     }
   });
 
@@ -110,6 +118,7 @@ export function CameraRig() {
       {/* Dim cold fill on the lane side of the TX; on only in Close TX (kept mounted: no shader rebuild). */}
       <pointLight position={[19, 7, 0.5]} color="#9DB7E0" intensity={view === "tx" ? 30 : 0} distance={14} decay={2} />
       {view === "free" && orbiting && <FreeLook key={seq} />}
+      {view === "walk" && walking && <Walk key={seq} />}
     </>
   );
 }
@@ -127,4 +136,74 @@ function FreeLook() {
       maxDistance={ORBIT.maxDist}
     />
   );
+}
+
+/**
+ * Walk the lane at eye height: W/S or up/down move, A/D or left/right turn (with Shift they step
+ * sideways), drag to look. Kept inside the lane, so you can't walk through the houses.
+ */
+function Walk() {
+  const camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
+  const keys = useRef(new Set<string>());
+  const look = useMemo(() => {
+    const d = new Vector3();
+    camera.getWorldDirection(d);
+    return { yaw: Math.atan2(d.x, d.z), pitch: Math.asin(MathUtils.clamp(d.y, -1, 1)) };
+  }, [camera]);
+  useEffect(() => {
+    const el = gl.domElement;
+    const down = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) {
+        keys.current.add(k);
+        if (k.startsWith("arrow")) e.preventDefault();
+      }
+    };
+    const up = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase());
+    const blur = () => keys.current.clear();
+    let drag: { x: number; y: number } | null = null;
+    const pDown = (e: PointerEvent) => (drag = { x: e.clientX, y: e.clientY });
+    const pMove = (e: PointerEvent) => {
+      if (!drag) return;
+      look.yaw -= (e.clientX - drag.x) * 0.004;
+      look.pitch = MathUtils.clamp(look.pitch - (e.clientY - drag.y) * 0.004, -0.6, 0.9);
+      drag = { x: e.clientX, y: e.clientY };
+    };
+    const pUp = () => (drag = null);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    el.addEventListener("pointerdown", pDown);
+    window.addEventListener("pointermove", pMove);
+    window.addEventListener("pointerup", pUp);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+      el.removeEventListener("pointerdown", pDown);
+      window.removeEventListener("pointermove", pMove);
+      window.removeEventListener("pointerup", pUp);
+    };
+  }, [gl, look]);
+  const tmp = useMemo(() => new Vector3(), []);
+  useFrame((_, dt) => {
+    const k = keys.current;
+    const step = Math.min(dt, 0.1);
+    const fwd = (k.has("w") || k.has("arrowup") ? 1 : 0) - (k.has("s") || k.has("arrowdown") ? 1 : 0);
+    const side = (k.has("d") || k.has("arrowright") ? 1 : 0) - (k.has("a") || k.has("arrowleft") ? 1 : 0);
+    let strafe = 0;
+    if (k.has("shift")) strafe = side;
+    else look.yaw -= side * WALK.turn * step;
+    const sx = Math.sin(look.yaw);
+    const sz = Math.cos(look.yaw);
+    camera.position.x = MathUtils.clamp(camera.position.x + (sx * fwd - sz * strafe) * WALK.speed * step, WALK.minX, WALK.maxX);
+    camera.position.z = MathUtils.clamp(camera.position.z + (sz * fwd + sx * strafe) * WALK.speed * step, -WALK.halfZ, WALK.halfZ);
+    camera.position.y = EYE_Y;
+    const cp = Math.cos(look.pitch);
+    tmp.set(camera.position.x + sx * cp, EYE_Y + Math.sin(look.pitch), camera.position.z + sz * cp);
+    camera.up.copy(UP);
+    camera.lookAt(tmp);
+  });
+  return null;
 }

@@ -5,13 +5,19 @@ import { useUi, type View } from "./uiStore";
 import { NAV_H } from "./SiteNav";
 import { C } from "./theme";
 
-const LABEL: Record<View, string> = { hero: "Street", aerial: "Aerial plan", tx: "Transformer", free: "Free look" };
-const VIEWS: View[] = DEBUG ? ["hero", "aerial", "tx", "free"] : ["hero", "tx", "free"];
+const LABEL: Record<View, string> = { hero: "Street", aerial: "Aerial plan", tx: "Transformer", free: "Free look", walk: "Walk the lane" };
+const VIEWS: View[] = DEBUG ? ["hero", "aerial", "tx", "free", "walk"] : ["hero", "tx", "free", "walk"];
 
 export function ViewBar() {
   const view = useUi((s) => s.view);
   const { setView, reset, capture, setStory } = useUi.getState();
   return (
+    <>
+    {view === "walk" && (
+      <div data-testid="walk-hint" style={{ ...panel, position: "fixed", bottom: 16, left: "50%", transform: "translateX(-50%)", padding: "8px 14px", fontSize: 13 }}>
+        <b style={{ color: C.ink }}>W A S D</b> or <b style={{ color: C.ink }}>arrow keys</b> to walk · drag to look around
+      </div>
+    )}
     <div data-testid="viewbar" style={{ ...panel, position: "fixed", top: NAV_H + 12, right: 12, display: "flex", gap: 8, alignItems: "center", padding: 6 }}>
       <span style={{ fontSize: 12, color: C.muted, paddingLeft: 4 }}>Camera</span>
       <div style={segTrack}>
@@ -36,5 +42,6 @@ export function ViewBar() {
         ▶ Back to the story
       </button>
     </div>
+    </>
   );
 }
