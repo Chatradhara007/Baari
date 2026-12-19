@@ -108,6 +108,9 @@ export function Dashboard() {
           <a href="#" style={navLink}>
             Street story
           </a>
+          <a href="#lab" style={navLink}>
+            Model street lab
+          </a>
           <span style={{ ...navLink, color: INK, borderBottom: `2px solid ${POLICY_COLOR.baari}` }}>Dashboard</span>
         </nav>
         <span style={{ flex: 1 }} />

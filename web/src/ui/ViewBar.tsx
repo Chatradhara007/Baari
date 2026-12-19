@@ -33,6 +33,9 @@ export function ViewBar() {
       <button style={btn()} onClick={() => setStory(true)} data-testid="story-button" title="Watch the five-step story again">
         ▶ Story
       </button>
+      <a href="#lab" style={btn()} data-testid="lab-link">
+        Model street lab
+      </a>
       <a href="#dashboard" style={btn("primary")} data-testid="evidence-link">
         Dashboard →
       </a>

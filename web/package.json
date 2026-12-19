@@ -16,7 +16,8 @@
     "whatif:check": "node scripts/whatif-check.mjs",
     "live:check": "node scripts/live-check.mjs",
     "evidence:check": "node scripts/evidence-check.mjs",
-    "story": "node scripts/story-check.mjs"
+    "story": "node scripts/story-check.mjs",
+    "lab:check": "node scripts/lab-check.mjs"
   },
   "dependencies": {
     "@aws-crypto/sha256-js": "^6.0.1",

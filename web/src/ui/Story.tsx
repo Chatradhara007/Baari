@@ -273,6 +273,9 @@ export function Story() {
             {last ? "Watch again" : "Next"}
           </button>
           <span style={{ flex: 1 }} />
+          <a href="#lab" style={btn()}>
+            Model street lab
+          </a>
           <a href="#dashboard" style={btn()}>
             Dashboard
           </a>
@@ -391,6 +394,9 @@ function Intro({ evidence, ready }: { evidence: Evidence | null; ready: boolean 
           <button data-testid="intro-start" onClick={start} disabled={!ready} style={{ ...btn("primary"), fontSize: 15, padding: "10px 18px", opacity: ready ? 1 : 0.6 }}>
             {ready ? "▶  Watch the story" : "Loading the street…"}
           </button>
+          <a href="#lab" data-testid="intro-lab" style={{ ...btn(), fontSize: 15, padding: "10px 18px" }}>
+            Try the model street
+          </a>
           <a href="#dashboard" style={{ ...btn(), fontSize: 15, padding: "10px 18px" }}>
             Open the dashboard
           </a>
