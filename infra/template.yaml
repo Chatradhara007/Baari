@@ -6,6 +6,14 @@ Parameters:
   Stage:
     Type: String
     Default: dev
+  EnableCdn:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Create the CloudFront distribution. New AWS accounts need CloudFront verified by AWS Support first.
+
+Conditions:
+  UseCdn: !Equals [!Ref EnableCdn, "true"]
 
 Globals:
   Function:
@@ -576,6 +584,7 @@ Resources:
   # index.html for every path); the deploy workflow invalidates the cache after each sync.
   WebCdn:
     Type: AWS::CloudFront::Distribution
+    Condition: UseCdn
     Properties:
       DistributionConfig:
         Enabled: true
@@ -597,12 +606,12 @@ Resources:
 
 Outputs:
   WebUrl:
-    Description: Public URL of the web app (HTTPS, CloudFront)
-    Value: !Sub https://${WebCdn.DomainName}
+    Description: Public URL of the web app (HTTPS through CloudFront when EnableCdn is true)
+    Value: !If [UseCdn, !Sub "https://${WebCdn.DomainName}", !GetAtt WebBucket.WebsiteURL]
   WebCdnId:
-    Value: !Ref WebCdn
+    Value: !If [UseCdn, !Ref WebCdn, "none"]
   WebsiteUrl:
-    Description: The S3 website origin (http only); use WebUrl
+    Description: The S3 website origin (http only)
     Value: !GetAtt WebBucket.WebsiteURL
   WebBucketName:
     Value: !Ref WebBucket
