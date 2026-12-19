@@ -82,7 +82,7 @@ const STEPS: Step[] = [
     body: (f, t) =>
       f.tripMin !== null && t >= f.tripMin ? (
         <>
-          The load hits {fmt(f.todayPeak)}% of the rating and the transformer <b style={{ color: POLICY_COLOR.uncontrolled }}>trips</b>{" "}
+          The load hits {fmt(f.todayPeak)}% of the rating and the transformer <b style={{ color: C.bad }}>trips</b>{" "}
           {fmt(f.tripMin, 1)} min after power returned. The whole street is dark and cold again.
           {f.recloseMin !== null && f.todayTrips > 1 && (
             <>
@@ -104,7 +104,7 @@ const STEPS: Step[] = [
     speed: 60,
     body: (f) => (
       <>
-        Same street, same cold. Homes switch on <b style={{ color: POLICY_COLOR.baari }}>in turns, coldest first</b>; each gets a phone
+        Same street, same cold. Homes switch on <b style={{ color: C.good }}>in turns, coldest first</b>; each gets a phone
         message when its turn starts. Blue windows are waiting. Highest load in this run: {fmt(f.baariPeak)}%.
       </>
     ),
@@ -121,7 +121,7 @@ const STEPS: Step[] = [
           On this street: everyone at once{" "}
           {f.tripMin !== null ? (
             <>
-              <b style={{ color: POLICY_COLOR.uncontrolled }}>
+              <b style={{ color: C.bad }}>
                 tripped after {fmt(f.tripMin, 1)} min{f.todayTrips > 1 ? ` (${f.todayTrips} times in ${fmt(f.duration)} min)` : ""}
               </b>
             </>
@@ -129,7 +129,7 @@ const STEPS: Step[] = [
             "did not trip"
           )}
           ; Baari{" "}
-          <b style={{ color: POLICY_COLOR.baari }}>
+          <b style={{ color: C.good }}>
             {f.baariTrips === 0 ? "did not trip" : `tripped ${f.baariTrips} time${f.baariTrips > 1 ? "s" : ""}`}
           </b>
           .
@@ -312,7 +312,7 @@ export function MeterBody({ frame, world, homes, smoke = true }: { frame: Street
   const waiting = frame && stage === "restore" ? frame.homes.filter((h) => h.queuePos !== null).length : 0;
   const total = frame?.homes.length ?? homes;
   const live = !!frame && stage === "restore";
-  const color = world === "baari" ? POLICY_COLOR.baari : POLICY_COLOR.uncontrolled;
+  const color = world === "baari" ? C.good : C.bad;
   const pct = (x: number) => `${(Math.min(x, METER_MAX) / METER_MAX) * 100}%`;
   return (
     <>

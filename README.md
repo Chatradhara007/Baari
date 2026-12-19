@@ -4,7 +4,7 @@
 
 **[Live app](http://baari-dev-webbucket-m3ng1iehqmfr.s3-website.ap-south-1.amazonaws.com) · [Try it, no login](http://baari-dev-webbucket-m3ng1iehqmfr.s3-website.ap-south-1.amazonaws.com/#lab) · [Telegram bot @WinterBaariBot](https://t.me/WinterBaariBot)**
 
-> 7 PM on a January night in Pulwama *(an illustration)*. The power has been off for three hours. When it comes back, every home on the lane switches its heater on in the same second. Fifteen minutes later the transformer trips and the lane is dark again, colder than before.
+> 7 PM on a January night in Pulwama. Shabnam's father sleeps on an oxygen concentrator *(Shabnam and her street are an illustration)*. The power has been off for three hours. When it comes back, every home on the lane switches its heater on in the same second. Fifteen minutes later the transformer trips, the concentrator stops, and the lane is dark again, colder than before. With Baari, her concentrator is registered and never switched off, and the heaters on her lane take turns so the transformer holds.
 
 That is not a guess. In December 2024 the head of distribution at KPDCL, Kashmir's power utility, said that *"snapping of power within 15 or 20 minutes is primarily due to simultaneously powering on all heating gadgets"* ([Rising Kashmir, 2 Dec 2024](https://risingkashmir.com/avoid-powering-on-all-heating-gadgets-together-ce-distribution-kpdcl-to-consumers)), and that 1,043 distribution transformers were damaged in November 2024 alone ([Rising Kashmir, 3 Dec 2024](https://risingkashmir.com/1043-dts-damaged-in-nov-1035-restored)).
 

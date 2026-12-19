@@ -55,7 +55,7 @@ export function TxCard({ world }: { world: World }) {
         </button>
       </div>
       <div style={{ marginBottom: 6 }}>
-        <span style={{ color: POLICY_COLOR[world] }}>{world}</span> ·{" "}
+        <span style={{ color: POLICY_COLOR[world] }}>●</span> <span style={{ color: C.ink }}>{world}</span> ·{" "}
         <span style={muted}>{recording.source === "real" ? "real" : "simulated"}</span>
       </div>
       {row("load", frame ? `${frame.loadPct.toFixed(1)} % (${frame.loadKva.toFixed(0)} / ${frame.ratedKva.toFixed(0)} kVA)` : "—")}

@@ -25,12 +25,13 @@ export const C = {
   /** Body copy, a step softer than headings. */
   body: "#343C4B",
   muted: "#5A6272",
-  faint: "#878C95",
+  faint: "#686E79",
+  /** Text tokens all reach WCAG AA (4.5:1) on bg and card; white on accent is 5.1:1. */
   /** Brand accent (burnt orange): wordmark, eyebrows, the main action, focus. Never a data series. */
-  accent: "#C2560F",
+  accent: "#B4500E",
   link: "#A84A0C",
   /** Text and marks for good and bad outcomes on paper (darker steps of the policy green and red). */
-  good: "#1F7F4C",
+  good: "#1B7343",
   bad: "#C2363C",
   /** Dusk inset behind the drawn houses, matching the 3D street. */
   night: "#3F4B59",
