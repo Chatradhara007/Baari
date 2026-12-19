@@ -56,7 +56,9 @@ class Evening:
         # State at restoration: homes and oil cooled through the cut.
         self.k = 0
         self.x = home.step(street.x_at_cut, home.discretise(street.thermal, sc.cut_hours), np.zeros(n), sc.temp_c)
-        self.wants = street.wants_at_cut.copy()
+        # Thermostats see the room as it is after the cut (a home that was between cycles when the cut began
+        # is cold now), so the first frame already says who wants heat.
+        self.wants = home.update_wants(street.wants_at_cut, self.t_in, street.comfort_lo, street.comfort_hi)
         xf = tx.de_energised(tx.steady_state(sc.pre_cut_load_pct / 100.0, sc.temp_c), sc.temp_c, sc.cut_hours * 60.0)
         self.xf = xf
         self.power_on = True
@@ -142,19 +144,22 @@ class Evening:
             self.over150_run += 1
         else:
             self.over150_run = 0
+        was_on = self.power_on
         if self.power_on and (self.over150_run >= self.trip_steps or hs > tx.TRIP_HOT_SPOT_C):
+            # The overload ran through this whole step: the protection opens at its end.
+            t_trip = t_min + self.dt_min
             self.power_on = False
             self.trips += 1
             self.over150_run = 0
-            self.first_trip = t_min if self.first_trip is None else self.first_trip
-            self.dark_until = t_min + sc.reclose_after_min if sc.reclose_after_min is not None else float("inf")
+            self.first_trip = t_trip if self.first_trip is None else self.first_trip
+            self.dark_until = t_trip + sc.reclose_after_min if sc.reclose_after_min is not None else float("inf")
             reason = (f"hot-spot {hs:.0f} C" if hs > tx.TRIP_HOT_SPOT_C
                       else f"load {load_pct:.0f}% for {tx.TRIP_OVERLOAD_MIN:g} min")
-            self.events.append({"type": "trip", "tMin": t_min, "reason": reason, "loadPct": round(load_pct, 1)})
+            self.events.append({"type": "trip", "tMin": t_trip, "reason": reason, "loadPct": round(load_pct, 1)})
 
         p = np.where(self.heater_on, s.heater_kw, 0.0)
         self.heat_kwh += float(p.sum()) * self.dt_min / 60.0
-        if not self.power_on:
+        if not was_on:
             self.dark_home_min += s.n * self.dt_min
         self.first_heat[self.heater_on & np.isnan(self.first_heat)] = t_min
         self.x = home.step(self.x, self.disc, p, sc.temp_c)

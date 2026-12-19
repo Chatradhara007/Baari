@@ -29,6 +29,9 @@ interface Facts {
   homes: number;
   ratedKva: number;
   tripMin: number | null;
+  /** Trips in the whole recorded evening (everyone at once), and the reclose time the recording assumed. */
+  todayTrips: number;
+  recloseMin: number | null;
   todayPeak: number;
   baariPeak: number;
   baariTrips: number;
@@ -56,7 +59,7 @@ const STEPS: Step[] = [
     speed: 10,
     body: (f) => (
       <>
-        {f.homes} homes share one small pole transformer, rated {fmt(f.ratedKva)} kVA. The meter on the left shows how hard it is
+        {f.homes} homes share one small pole transformer, rated {fmt(f.ratedKva)} kVA. The meter shows how hard it is
         working.
       </>
     ),
@@ -80,6 +83,13 @@ const STEPS: Step[] = [
         <>
           The load hits {fmt(f.todayPeak)}% of the rating and the transformer <b style={{ color: POLICY_COLOR.uncontrolled }}>trips</b>{" "}
           {fmt(f.tripMin, 1)} min after power returned. The whole street is dark and cold again.
+          {f.recloseMin !== null && f.todayTrips > 1 && (
+            <>
+              {" "}
+              Each time the lineman recloses it (after {fmt(f.recloseMin)} min in this simulation), every heater comes back at once and
+              it trips again: <b>{f.todayTrips} trips</b> in {fmt(f.duration)} minutes.
+            </>
+          )}
         </>
       ) : (
         <>Every heater switches on at the same moment. Watch the meter.</>
@@ -110,7 +120,9 @@ const STEPS: Step[] = [
           On this street: everyone at once{" "}
           {f.tripMin !== null ? (
             <>
-              <b style={{ color: POLICY_COLOR.uncontrolled }}>tripped after {fmt(f.tripMin, 1)} min</b>
+              <b style={{ color: POLICY_COLOR.uncontrolled }}>
+                tripped after {fmt(f.tripMin, 1)} min{f.todayTrips > 1 ? ` (${f.todayTrips} times in ${fmt(f.duration)} min)` : ""}
+              </b>
             </>
           ) : (
             "did not trip"
@@ -169,6 +181,8 @@ export function Story() {
       homes: first.homes.length,
       ratedKva: first.ratedKva,
       tripMin,
+      todayTrips: (recording.events.uncontrolled ?? []).filter((e) => e.type === "trip").length,
+      recloseMin: typeof recording.scenario.recloseAfterMin === "number" ? recording.scenario.recloseAfterMin : null,
       todayPeak: peak(recording.frames.uncontrolled, tripMin ?? recording.durationMin),
       baariPeak: peak(recording.frames.baari, Math.min(recording.durationMin, BAARI_UNTIL)),
       baariTrips: (recording.events.baari ?? []).filter((e) => e.type === "trip").length,

@@ -227,10 +227,10 @@ def test_dark_home_minutes_count_every_home_from_the_trip_to_the_end():
     st = generate_street(sc)
     m = simulate(st, sc, "uncontrolled").metrics
     assert m["trips"] == 1
-    dt = sc.dt_s / 60.0
-    # dark from the step after the trip to the horizon, every home
-    expected = st.n * (sc.horizon_min - m["firstTripMin"] - dt)
-    assert abs(m["darkHomeMin"] - expected) <= st.n * dt
+    # dark from the trip (the end of the 2-min overload) to the horizon, every home
+    assert m["firstTripMin"] >= 2.0 - 1e-9
+    expected = st.n * (sc.horizon_min - m["firstTripMin"])
+    assert abs(m["darkHomeMin"] - expected) <= 1e-6 * expected
     baari = simulate(st, sc, "baari").metrics
     assert baari["trips"] == 0 and baari["darkHomeMin"] == 0.0
 
@@ -281,3 +281,63 @@ def test_new_metrics_survive_live_snapshots():
         ev.run(max_steps=37)
         ev = Evening.restore(st, sc, "uncontrolled", json.loads(json.dumps(ev.snapshot())))
     assert ev.metrics() == simulate(st, sc, "uncontrolled").metrics
+
+
+def test_trip_waits_the_full_overload_window_and_reclose_trips_again():
+    """The rule is over 150% for 2 min: the trip is stamped at the end of that window. With a reclose
+    time, cold homes switch straight back on and trip it again (what a lineman sees)."""
+    from dataclasses import replace
+
+    sc = replace(Scenario(homes=12, rated_kva=15.0).clamped(), reclose_after_min=20.0)
+    res = simulate(generate_street(sc), sc, "uncontrolled")
+    trips = [e for e in res.events if e["type"] == "trip"]
+    recloses = [e for e in res.events if e["type"] == "power_restored" and e["tMin"] > 0]
+    assert res.metrics["firstTripMin"] >= 2.0 - 1e-9
+    assert len(trips) >= 2 and len(recloses) >= 1
+    assert recloses[0]["tMin"] == pytest.approx(trips[0]["tMin"] + 20.0, abs=sc.dt_s / 60.0 + 1e-9)
+
+
+def test_first_frame_wants_match_the_cold_rooms():
+    """After a 3 h cut every room is below its comfort band, so every home wants heat at restoration."""
+    sc = Scenario(homes=12, rated_kva=15.0).clamped()
+    st = generate_street(sc)
+    r = Evening(st, sc, "baari")
+    cold = r.t_in < st.comfort_lo
+    assert r.wants[cold].all()
+
+
+def test_reclose_after_min_round_trips_through_the_api():
+    sc = Scenario.from_api({"recloseAfterMin": 20})
+    assert sc.reclose_after_min == 20.0
+    assert sc.to_api()["recloseAfterMin"] == 20.0
+    assert Scenario.from_api({}).reclose_after_min is None
+    with pytest.raises(ValueError):
+        Scenario.from_api({"recloseAfterMin": "nan"})
+
+
+def test_stagger_waits_again_after_a_reclose():
+    """A staggering plug restarts its delay whenever the supply comes back, so after a reclose the
+    heaters do not all return in the same second."""
+    from dataclasses import replace
+
+    sc = replace(Scenario(homes=12, rated_kva=15.0).clamped(), reclose_after_min=20.0)
+    res = simulate(generate_street(sc), sc, "stagger")
+    recloses = [e["tMin"] for e in res.events if e["type"] == "power_restored" and e["tMin"] > 0]
+    assert recloses
+    tr = res.trace
+    # the minute after the first reclose: not every wanting heater is back on yet
+    m = int(recloses[0]) + 1
+    assert tr["heatersOn"][m - 1] < 12
+
+
+def test_stagger_state_survives_a_snapshot():
+    from dataclasses import replace
+
+    sc = replace(Scenario(homes=12, rated_kva=15.0).clamped(), reclose_after_min=20.0)
+    st = generate_street(sc)
+    whole = simulate(st, sc, "stagger").metrics
+    ev = Evening(st, sc, "stagger")
+    while not ev.done:
+        ev.run(max_steps=37)
+        ev = Evening.restore(st, sc, "stagger", ev.snapshot())
+    assert ev.metrics() == whole

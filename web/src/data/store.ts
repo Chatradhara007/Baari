@@ -58,8 +58,16 @@ function emptyLive(runId: string, dtId: string): StreetRecording {
 function framesAt(rec: StreetRecording | null, t: number): TelemetryState["frames"] {
   if (!rec) return {};
   if (t < 0) return Object.fromEntries(rec.worlds.map((w) => [w, null]));
-  // From the restore (t = 0) up to the first frame (t = 1 min) the street shows the first frame.
-  return Object.fromEntries(rec.worlds.map((w) => [w, streetFrameAt(rec.frames[w], t) ?? rec.frames[w]?.[0] ?? null]));
+  // The frame at t = 0 is the instant power returns, before any heater has switched on (contracts.md).
+  // Just after it, show the first stepped frame: the surge happens in the first 10 s step, and holding
+  // the "0%" snapshot for a whole recorded minute read as a frozen street.
+  return Object.fromEntries(
+    rec.worlds.map((w) => {
+      const fr = rec.frames[w];
+      const at = streetFrameAt(fr, t) ?? fr?.[0] ?? null;
+      return [w, at && at.t === 0 && t > 0 && fr && fr.length > 1 ? fr[1] : at];
+    }),
+  );
 }
 
 /** Only replaces frames whose identity changed, so subscribers to one world don't re-render. */

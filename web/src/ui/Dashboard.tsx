@@ -187,7 +187,7 @@ function WhatHappened({ ev }: { ev: EvidenceData }) {
             <div style={{ flex: 1, minWidth: 280, color: INK }}>{h.line}</div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
-            <Tile title="Home-minutes without power after the restore" note="What a trip costs: every home dark until the line is reclosed." h={h} field="darkHomeMinMean" digits={0} />
+            <Tile title="Home-minutes without power after the restore" note="What a trip costs. The study assumes a tripped transformer stays off for the rest of the 2-hour window." h={h} field="darkHomeMinMean" digits={0} />
             <Tile title="Minutes above the transformer's rating" note="Trade-off: Baari keeps it running, often above nameplate." h={h} field="overloadMin100Mean" digits={0} cost />
             <Tile title="Homes that followed turns but got no heat" note="Trade-off: homes not following Baari take the headroom." h={h} field="homesNeverHeatedMean" digits={1} cost />
             <Tile

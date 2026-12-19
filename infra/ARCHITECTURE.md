@@ -83,3 +83,14 @@ Use the 30% adoption row first: Baari still protects the transformer when only s
 - Model parameters are assumptions with ranges in code, not measurements of a real feeder.
 - Capacity, not policy, limits how fast homes warm: on a 100 kVA street most homes stay below comfort for the whole 2-hour window in every policy. Baari changes who is warm and whether the transformer survives.
 - Kashmir's damage is concentrated in unmetered rural areas; this is a software model of what a smart-meter or plug-based restart could do, not a deployed system.
+- **No reclose in the study.** In the 1,000-seed study and in `/whatif` and `/restore-check` by default, a tripped
+  transformer stays off for the rest of the 2-hour window. That makes `darkHomeMin` the upper bound of what a trip
+  costs; trip rates are unaffected (an evening counts once, however many times it trips). The 3D street's recording
+  sets `recloseAfterMin: 20` (an assumption) to show what a lineman sees: it trips again about 2 minutes after every
+  reclose.
+- **Round robin is open loop and sized only from the homes that follow it.** At low adoption every follower fits in
+  one group, so it holds nobody back and trips like everyone-at-once. That is why stagger, round robin and
+  everyone-at-once share one trip rate at 30% adoption.
+- **At 30% adoption Baari protects the transformer mostly by keeping its followers off.** The homes that don't follow
+  turns already use the headroom, so most followers get no heat in the 2-hour window (`homesNeverHeated`). Baari
+  avoids the trip; it does not create capacity.
