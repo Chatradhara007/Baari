@@ -43,5 +43,6 @@ jobs:
           cd web && npm ci && npm run build
           out() { aws cloudformation describe-stacks --stack-name baari-dev --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
           aws s3 sync dist "s3://$(out WebBucketName)" --delete
+          aws cloudfront create-invalidation --distribution-id "$(out WebCdnId)" --paths "/*" --query Invalidation.Id --output text
       - name: Stack outputs
         run: aws cloudformation describe-stacks --stack-name baari-dev --query "Stacks[0].Outputs" --output table
