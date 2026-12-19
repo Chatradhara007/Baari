@@ -196,6 +196,7 @@ def test_start_and_get_run_keep_the_label(tmp_path, monkeypatch):
     assert run["scenarioName"] == "srinagar-night"
     assert run["provenance"] == scenarios.SRINAGAR_PROVENANCE
     assert run["weather"]["meanC"] == run["scenario"]["tempC"] == wf.COLDEST_MEAN
+    assert run["timeScale"] == 40 and run["leadSeconds"] == 0 and "preset" not in run
 
 
 def test_demo_preset_runs_at_5x_and_default_is_unchanged():

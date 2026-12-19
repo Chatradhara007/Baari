@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from sim.montecarlo import aggregate as aggregate_records
-from sim.montecarlo import aggregate_by_adoption
+from sim.montecarlo import aggregate_by_adoption, headline
 from sim.montecarlo import run_seed
 
 log = logging.getLogger()
@@ -87,6 +87,7 @@ def aggregate(event: dict, context: object = None, s3=None, ddb=None) -> dict:
     records.sort(key=lambda r: r["seed"])
     table = aggregate_records(records)
     by_adoption = aggregate_by_adoption(records)
+    head = headline(records)
     runs = [{"seed": r["seed"], "s3Key": seed_key(study_id, r["seed"])} for r in records]
     finished = _now()
 
@@ -98,6 +99,7 @@ def aggregate(event: dict, context: object = None, s3=None, ddb=None) -> dict:
         "table": {"S": json.dumps(table, separators=(",", ":"))},
         "byAdoption": {"S": json.dumps(by_adoption, separators=(",", ":"))},
         "runs": {"S": json.dumps(runs, separators=(",", ":"))},
+        **({"headline": {"S": json.dumps(head, separators=(",", ":"))}} if head else {}),
     })
     log.info(json.dumps({"msg": "mc aggregate", "studyId": study_id, "seeds": len(records),
                          "seedsRequested": requested}))
@@ -144,6 +146,8 @@ def evidence(event: dict, context: object = None, ddb=None) -> dict:
         "table": json.loads(item["table"]["S"]),
         "byAdoption": json.loads(item["byAdoption"]["S"]) if "byAdoption" in item else {},
     }
+    if "headline" in item:  # studies aggregated before 19 Dec have none
+        body["headline"] = json.loads(item["headline"]["S"])
     if params.get("runs") in ("1", "true"):  # the per-seed list is ~55 KB for 1,000 seeds: opt in
         body["runs"] = json.loads(item["runs"]["S"])
     return _resp(200, body)
