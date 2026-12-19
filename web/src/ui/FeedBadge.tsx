@@ -2,59 +2,50 @@
 import { API_BASE } from "../data/api";
 import { useFeed } from "../data/feed";
 import { DEFAULT_MOCK, useTelemetry } from "../data/store";
-import { muted, panel, TONE } from "./panel";
+import { btn, muted, panel, TONE } from "./panel";
 
-export function FeedBadge() {
+export function FeedBadge({ floating = false }: { floating?: boolean }) {
   const { mode, reason, runId, run, starting, error, goLive, connection } = useFeed();
   const t = useTelemetry((s) => s.t);
   const liveRun = useTelemetry((s) => (s.mode === "live" ? s.recording?.runId : null));
   const running = !!runId && run?.state !== "done" && run?.state !== "error";
+  const canGo = !!API_BASE && !starting && !running;
+  const box: React.CSSProperties = floating
+    ? { ...panel, position: "fixed", bottom: 12, left: "50%", transform: "translateX(-50%)", padding: "6px 10px" }
+    : {};
   return (
-    <div
-      data-testid="feed"
-      data-mode={mode}
-      style={{ ...panel, position: "fixed", bottom: 8, left: "50%", transform: "translateX(-50%)", display: "flex", gap: 10, alignItems: "center", padding: "5px 10px" }}
-    >
-      {mode === "connecting" && <span>Connecting to live…</span>}
-      {mode === "live" && (
-        <span>
-          <span style={{ color: TONE.ok }}>●</span> <b>LIVE</b> · {liveRun} · t {t.toFixed(1)} min · simulated
-        </span>
-      )}
-      {mode === "replay" && (
-        <span title={reason ?? ""}>
-          <b data-testid="replay-badge" style={{ background: "#E6EDF3", color: "#0e1820", borderRadius: 3, padding: "0 5px" }}>
-            Replay
-          </b>{" "}
-          {DEFAULT_MOCK} · simulated <span style={muted}>· {reason}</span>
-        </span>
-      )}
-      {runId && (
-        <span style={muted} data-testid="run-status">
-          run {runId} · {run ? `${run.state} ${run.simMin.toFixed(0)}/${run.totalMin.toFixed(0)} min · ${run.timeScale}x` : "starting"}
-        </span>
-      )}
+    <div data-testid="feed" data-mode={mode} style={{ ...box, display: "flex", flexWrap: "wrap", gap: "4px 8px", alignItems: "center" }}>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        {mode === "connecting" && "Connecting to live…"}
+        {mode === "live" && (
+          <>
+            <span style={{ color: TONE.ok }}>●</span> <b>LIVE</b> · {liveRun} <span style={muted}>· t {t.toFixed(1)} min</span>
+          </>
+        )}
+        {mode === "replay" && (
+          <span title={`${DEFAULT_MOCK}: ${reason ?? ""}`}>
+            <b data-testid="replay-badge">Replay</b> <span style={muted}>of a recorded evening</span>
+          </span>
+        )}
+      </span>
       <button
         onClick={() => void goLive()}
-        disabled={!API_BASE || starting || running}
-        title={API_BASE ? "POST /live/start: a new simulated run on this street" : "VITE_API_BASE is not set"}
-        style={{
-          font: "inherit",
-          color: "#0e1820",
-          background: !API_BASE || starting || running ? "#7f8b96" : "#30A46C",
-          border: 0,
-          borderRadius: 4,
-          padding: "3px 10px",
-          cursor: !API_BASE || starting || running ? "default" : "pointer",
-        }}
+        disabled={!canGo}
+        title={API_BASE ? "Start a new simulated run on AWS (POST /live/start)" : "VITE_API_BASE is not set"}
+        style={{ ...btn(), color: canGo ? "#0e1820" : "#cfd8e0", background: canGo ? "#30A46C" : "transparent", border: 0, opacity: canGo ? 1 : 0.6, cursor: canGo ? "pointer" : "default" }}
       >
         {starting ? "Starting…" : running ? "Running…" : "Go live"}
       </button>
-      {connection === "offline" && mode === "live" && <span style={{ color: TONE.warn }}>reconnecting…</span>}
+      {runId && (
+        <div style={{ ...muted, width: "100%", fontSize: 12 }} data-testid="run-status">
+          run {runId} · {run ? `${run.state} ${run.simMin.toFixed(0)}/${run.totalMin.toFixed(0)} min · ${run.timeScale}x` : "starting"}
+        </div>
+      )}
+      {connection === "offline" && mode === "live" && <div style={{ color: TONE.warn, width: "100%" }}>reconnecting…</div>}
       {error && (
-        <span role="alert" style={{ color: "#FF9592", maxWidth: 360 }}>
+        <div role="alert" style={{ color: "#FF9592", width: "100%" }}>
           {error}
-        </span>
+        </div>
       )}
     </div>
   );

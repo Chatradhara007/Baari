@@ -1,17 +1,17 @@
 /**
- * Dashboard (#dashboard, also #evidence): four questions, one section each.
+ * Dashboard (#dashboard, also #evidence): four questions, one tab each (#dashboard/<tab>).
  *   1 What happened?          the study's headline at 30 % adoption: the win and its costs, side by side
  *   2 Check a transformer      POST /restore-check + /whatif: verdict, all at once vs Baari, load over time
  *   3 How many homes must join? GET /evidence byAdoption: trips, time above rating, homes left without heat
  *   4 Can I trust the model?   GET /validation: checks passed, each claim with its reference
- * The full study tables stay below, folded. Every number is read from the API; everything is simulated
+ * The full study tables are the last tab (#evidence opens it). Every number is read from the API; everything is simulated
  * and says so.
  *
  * Charts (dataviz skill): policy colours are fixed by CLAUDE.md and fail the CVD check on this dark
  * surface (round robin grey vs Baari green), so the charts use emphasis: everyone-at-once and Baari
  * solid, stagger and round robin dashed, every line named at its end, a legend, and tooltips.
  */
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   getEvidence,
@@ -62,10 +62,42 @@ function useLoad<T>(fn: () => Promise<T>): Load<T> {
 
 const n = (v: number | null | undefined, d = 0) => (v === null || v === undefined || !Number.isFinite(v) ? "—" : v.toFixed(d));
 
+type Tab = "results" | "check" | "adoption" | "trust" | "numbers";
+const TABS: { id: Tab; label: string; q: string }[] = [
+  { id: "results", label: "Results", q: "What happened?" },
+  { id: "check", label: "Check a transformer", q: "Does this street trip?" },
+  { id: "adoption", label: "How many must join", q: "How many homes need to follow Baari?" },
+  { id: "trust", label: "Model checks", q: "Can I trust the model?" },
+  { id: "numbers", label: "All numbers", q: "Every study table" },
+];
+
+/** `#dashboard/<tab>`; `#evidence` (the old page) opens the tables. */
+function tabFromHash(hash: string): Tab {
+  if (hash === "#evidence") return "numbers";
+  const t = hash.split("/")[1] as Tab | undefined;
+  return TABS.some((x) => x.id === t) ? (t as Tab) : "results";
+}
+
+function useHash(): string {
+  const [h, set] = useState(location.hash);
+  useEffect(() => {
+    const on = () => set(location.hash);
+    addEventListener("hashchange", on);
+    return () => removeEventListener("hashchange", on);
+  }, []);
+  return h;
+}
+
 export function Dashboard() {
   const ev = useLoad(getEvidence);
+  const tab = tabFromHash(useHash());
+  const i = TABS.findIndex((t) => t.id === tab);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    main.current?.scrollTo({ top: 0 });
+  }, [tab]);
   return (
-    <main data-testid="evidence" data-status={ev.kind} style={page}>
+    <main ref={main} data-testid="evidence" data-status={ev.kind} data-tab={tab} style={page}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 24, flexWrap: "wrap" }}>
         <div style={{ fontSize: 22, fontWeight: 700 }}>Baari</div>
         <nav style={{ display: "flex", gap: 16 }}>
@@ -79,31 +111,52 @@ export function Dashboard() {
       </header>
       <p style={{ color: MUTED, maxWidth: 760, margin: "10px 0 0" }}>
         After a winter power cut, every heater switches on at once and the pole transformer trips again. Baari gives homes turns,
-        coldest first, so the transformer holds. This page shows what the simulations say, costs included.
+        coldest first, so the transformer holds. Four questions, one tab each; every number comes from the simulations, costs included.
       </p>
 
-      {ev.kind === "loading" && <div role="status" style={{ marginTop: 24 }}>Loading the study…</div>}
-      {ev.kind === "error" && (
+      <nav role="tablist" data-testid="dash-tabs" style={tabBar}>
+        {TABS.map((t, k) => (
+          <a key={t.id} role="tab" aria-selected={t.id === tab} href={`#dashboard/${t.id}`} data-tab={t.id} style={tabStyle(t.id === tab)}>
+            {k < 4 && <span style={{ color: t.id === tab ? POLICY_COLOR.baari : MUTED, marginRight: 6 }}>{k + 1}</span>}
+            {t.label}
+          </a>
+        ))}
+      </nav>
+
+      {ev.kind === "loading" && tab !== "check" && tab !== "trust" && <div role="status" style={{ marginTop: 24 }}>Loading the study…</div>}
+      {ev.kind === "error" && tab !== "check" && tab !== "trust" && (
         <div role="alert" data-testid="evidence-error" style={{ color: BAD, marginTop: 24 }}>
           Could not load the study: {ev.message}
         </div>
       )}
-      {ev.kind === "ready" && <WhatHappened ev={ev.data} />}
-
-      <RestoreTool />
-
-      {ev.kind === "ready" && <ByAdoption ev={ev.data} />}
-
-      <TrustSection />
-
-      {ev.kind === "ready" && (
-        <details style={{ ...card, marginTop: 24 }}>
-          <summary style={{ cursor: "pointer", fontWeight: 600 }}>All study numbers (tables, p05–p95)</summary>
-          <div style={{ font: "12px/1.45 ui-monospace, Menlo, monospace", marginTop: 12 }}>
+      {tab === "results" && ev.kind === "ready" && <WhatHappened ev={ev.data} />}
+      {tab === "check" && <RestoreTool />}
+      {tab === "adoption" && ev.kind === "ready" && <ByAdoption ev={ev.data} />}
+      {tab === "trust" && <TrustSection />}
+      {tab === "numbers" && ev.kind === "ready" && (
+        <Section title="All study numbers" sub={`Study ${ev.data.studyId}: every table, with p05–p95 ranges.`}>
+          <div style={{ ...card, font: "12px/1.45 ui-monospace, Menlo, monospace" }}>
             <Study ev={ev.data} />
           </div>
-        </details>
+        </Section>
       )}
+
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 28, flexWrap: "wrap" }}>
+        {i > 0 ? (
+          <a href={`#dashboard/${TABS[i - 1].id}`} style={stepBtn(false)}>
+            ← {TABS[i - 1].label}
+          </a>
+        ) : (
+          <a href="#" style={stepBtn(false)}>
+            ← Watch the street story
+          </a>
+        )}
+        {i < TABS.length - 1 && (
+          <a href={`#dashboard/${TABS[i + 1].id}`} style={stepBtn(true)} data-testid="dash-next">
+            Next: {TABS[i + 1].q} →
+          </a>
+        )}
+      </div>
     </main>
   );
 }
@@ -510,11 +563,11 @@ function TrustSection() {
 
 /* ---------- pieces ---------- */
 
-function Section({ n: num, title, sub, children }: { n: number; title: string; sub: string; children: ReactNode }) {
+function Section({ n: num, title, sub, children }: { n?: number; title: string; sub: string; children: ReactNode }) {
   return (
-    <section style={{ marginTop: 36 }}>
+    <section style={{ marginTop: 20 }}>
       <h2 style={{ fontSize: 20, margin: 0, display: "flex", gap: 10, alignItems: "baseline" }}>
-        <span style={{ color: MUTED, fontSize: 14 }}>{num}</span>
+        {num !== undefined && <span style={{ color: MUTED, fontSize: 14 }}>{num}</span>}
         {title}
       </h2>
       <div style={{ color: MUTED, margin: "4px 0 12px" }}>{sub}</div>
@@ -592,6 +645,38 @@ const page: CSSProperties = {
   color: INK,
   font: "14px/1.5 system-ui, -apple-system, Segoe UI, sans-serif",
 };
+const tabBar: CSSProperties = {
+  position: "sticky",
+  top: -24,
+  zIndex: 2,
+  display: "flex",
+  gap: 4,
+  overflowX: "auto",
+  margin: "20px 0 0",
+  padding: "10px 0",
+  background: "#0B1218",
+  borderBottom: "1px solid rgba(230,237,243,0.1)",
+};
+const tabStyle = (on: boolean): CSSProperties => ({
+  flex: "none",
+  color: on ? INK : MUTED,
+  background: on ? "#16222C" : "transparent",
+  border: on ? "1px solid rgba(230,237,243,0.14)" : "1px solid transparent",
+  borderRadius: 8,
+  padding: "6px 12px",
+  textDecoration: "none",
+  fontWeight: on ? 600 : 400,
+  whiteSpace: "nowrap",
+});
+const stepBtn = (primary: boolean): CSSProperties => ({
+  color: primary ? "#0B1218" : INK,
+  background: primary ? INK : "transparent",
+  border: LINE_BORDER,
+  borderRadius: 8,
+  padding: "8px 14px",
+  textDecoration: "none",
+  fontWeight: 600,
+});
 const card: CSSProperties = { background: CARD, border: LINE_BORDER, borderRadius: 10, padding: 16 };
 const navLink: CSSProperties = { color: MUTED, textDecoration: "none", paddingBottom: 2 };
 const pill: CSSProperties = { color: MUTED, border: LINE_BORDER, borderRadius: 999, padding: "2px 10px", fontSize: 12 };

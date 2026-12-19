@@ -15,7 +15,7 @@ import { useTelemetry, type Speed } from "../data/store";
 import type { StreetFrame } from "../data/adapt";
 import type { World } from "../data/telemetry";
 import { WINDOW_HEX } from "../street/Live";
-import { muted, panel, POLICY_COLOR, swatch } from "./panel";
+import { btn, muted, panel, POLICY_COLOR, swatch } from "./panel";
 import { useUi } from "./uiStore";
 
 const HOLD_S = 3.5;
@@ -228,15 +228,19 @@ export function Story() {
         </div>
         <div style={{ marginTop: 6 }}>{s.body(facts, t)}</div>
         <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
-          <button onClick={() => go(step - 1)} disabled={step === 0}>
+          <button onClick={() => go(step - 1)} disabled={step === 0} style={{ ...btn(), opacity: step === 0 ? 0.4 : 1 }}>
             Back
           </button>
-          <button onClick={() => (last ? go(0) : go(step + 1))}>{last ? "Watch again" : "Next"}</button>
+          <button onClick={() => (last ? go(0) : go(step + 1))} style={btn("primary")}>
+            {last ? "Watch again" : "Next"}
+          </button>
           <span style={{ flex: 1 }} />
-          <a href="#dashboard" style={{ color: "#cfd8e0" }}>
+          <a href="#dashboard" style={btn()}>
             Dashboard
           </a>
-          <button onClick={() => useUi.getState().setStory(false)}>Explore the street</button>
+          <button onClick={() => useUi.getState().setStory(false)} style={btn()}>
+            Explore the street
+          </button>
         </div>
       </div>
     </>
@@ -245,6 +249,15 @@ export function Story() {
 
 /** Transformer load against its rating and the trip rule, plus who has heat. */
 function Meter({ frame, world, homes }: { frame: StreetFrame | null; world: World; homes: number }) {
+  return (
+    <div data-testid="meter" style={{ ...panel, position: "fixed", left: 16, top: 16, width: 270, padding: "12px 14px", font: "13px/1.5 system-ui, sans-serif" }}>
+      <MeterBody frame={frame} world={world} homes={homes} />
+    </div>
+  );
+}
+
+/** The meter's content, without its panel: the explore card embeds it too. */
+export function MeterBody({ frame, world, homes, smoke = true }: { frame: StreetFrame | null; world: World; homes: number; smoke?: boolean }) {
   const stage = useTelemetry((s) => s.stage);
   const on = frame && stage === "restore" ? frame.powerOn : stage === "normal";
   const load = frame && stage === "restore" ? frame.loadPct : null;
@@ -255,7 +268,7 @@ function Meter({ frame, world, homes }: { frame: StreetFrame | null; world: Worl
   const color = world === "baari" ? POLICY_COLOR.baari : POLICY_COLOR.uncontrolled;
   const pct = (x: number) => `${(Math.min(x, METER_MAX) / METER_MAX) * 100}%`;
   return (
-    <div data-testid="meter" style={{ ...panel, position: "fixed", left: 16, top: 16, width: 270, padding: "12px 14px", font: "13px/1.5 system-ui, sans-serif" }}>
+    <>
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <b>Transformer</b>
         <span style={{ color }}>{world === "baari" ? "with Baari" : "today"}</span>
@@ -271,8 +284,8 @@ function Meter({ frame, world, homes }: { frame: StreetFrame | null; world: Worl
         {load !== null && on && <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: pct(load), background: color, transition: "width 0.3s" }} />}
       </div>
       <div style={{ position: "relative", height: 16, fontSize: 11, ...muted }}>
-        <span style={{ position: "absolute", left: pct(100), transform: "translateX(-50%)" }}>100 rated</span>
-        <span style={{ position: "absolute", left: pct(150), transform: "translateX(-30%)" }}>150 trips</span>
+        <span style={{ position: "absolute", left: pct(100), transform: "translateX(-50%)", whiteSpace: "nowrap" }}>100 rated</span>
+        <span style={{ position: "absolute", left: pct(150), transform: "translateX(-50%)", whiteSpace: "nowrap" }}>150 trips</span>
       </div>
       <div style={{ marginTop: 8 }}>
         <span style={swatch(WINDOW_HEX.heating)} />
@@ -282,10 +295,12 @@ function Meter({ frame, world, homes }: { frame: StreetFrame | null; world: Worl
         <span style={swatch(WINDOW_HEX.queued)} />
         waiting for a turn: {live ? waiting : "—"}
       </div>
-      <div>
-        <span style={swatch("#8E9AA8")} />
-        smoke: cold home, bukhari lit
-      </div>
-    </div>
+      {smoke && (
+        <div>
+          <span style={swatch("#8E9AA8")} />
+          smoke: cold home, bukhari lit
+        </div>
+      )}
+    </>
   );
 }

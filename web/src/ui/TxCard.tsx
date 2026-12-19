@@ -41,7 +41,7 @@ export function TxCard({ world }: { world: World }) {
     </div>
   );
   return (
-    <div data-testid="tx-card" style={{ ...panel, position: "fixed", top: 52, right: 8, width: 240 }}>
+    <div data-testid="tx-card" style={{ ...panel, position: "fixed", top: 62, right: 12, width: 250 }}>
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <b>Transformer {recording.dtId}</b>
         <button
