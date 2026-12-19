@@ -10,6 +10,7 @@ import { RealPins } from "./RealPins";
 import { Infra } from "./Infra";
 import { Live } from "./Live";
 import { Snow } from "./Snow";
+import { Surroundings } from "./Surroundings";
 import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { createKitMaterials, disposeKitMaterials } from "./kit/materials";
@@ -155,7 +156,7 @@ export function Street({ world = "baari" }: { world?: World }) {
         position: HERO_CAMERA.position.toArray(),
         fov: HERO_CAMERA.fov,
         near: 0.1,
-        far: 400,
+        far: 2000,
       }}
       gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, outputColorSpace: SRGBColorSpace }}
       onCreated={({ scene, gl }) => {
@@ -170,6 +171,7 @@ export function Street({ world = "baari" }: { world?: World }) {
       <Moon />
       <Ground />
       <Lots />
+      <Surroundings seed={STREET_SEED} />
       <Built world={world} />
       <Snow />
       <Post />

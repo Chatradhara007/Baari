@@ -7,6 +7,7 @@ const STAGE_LABEL: Record<Stage, string> = {
   restore: "restore",
 };
 import { homesOn } from "./adapt";
+import { DEBUG } from "../ui/debug";
 
 const box: React.CSSProperties = {
   position: "fixed",
@@ -21,7 +22,7 @@ const box: React.CSSProperties = {
   userSelect: "none",
 };
 
-/** Tiny debug overlay. Keys: space play/pause, 1/2/3 speed, arrows scrub 1 min. */
+/** Run line and replay controls; per-policy lines only with `?debug`. Keys: space play/pause, 1/2/3 speed, arrows scrub 1 min. */
 export function DebugHud() {
   const { status, error, recording, t, stage, playing, speed, frames, toggle, scrub, setSpeed } = useTelemetry();
 
@@ -49,7 +50,7 @@ export function DebugHud() {
         {recording.source === "sim" ? "SIMULATED" : "REAL"} · {recording.runId} · t {t.toFixed(1)} /{" "}
         {recording.durationMin} min · {STAGE_LABEL[stage]}
       </div>
-      {recording.worlds.map((w) => {
+      {DEBUG && recording.worlds.map((w) => {
         const f = frames[w] ?? null;
         return (
           <div key={w}>

@@ -1,8 +1,10 @@
-/** Camera presets, Free look, Reset and Capture PNG (top right). */
+/** Camera views and the Evidence link (top right); Aerial plan, Reset and Capture PNG with `?debug`. */
+import { DEBUG } from "./debug";
 import { panel } from "./panel";
 import { useUi, type View } from "./uiStore";
 
-const LABEL: Record<View, string> = { hero: "Hero", aerial: "Aerial plan", tx: "Close TX", free: "Free look" };
+const LABEL: Record<View, string> = { hero: "Street", aerial: "Aerial plan", tx: "Transformer", free: "Free look" };
+const VIEWS: View[] = DEBUG ? ["hero", "aerial", "tx", "free"] : ["hero", "tx", "free"];
 
 const btn = (active: boolean): React.CSSProperties => ({
   font: "inherit",
@@ -19,17 +21,21 @@ export function ViewBar() {
   const { setView, reset, capture } = useUi.getState();
   return (
     <div data-testid="viewbar" style={{ ...panel, position: "fixed", top: 8, right: 8, display: "flex", gap: 6, padding: 6 }}>
-      {(Object.keys(LABEL) as View[]).map((v) => (
+      {VIEWS.map((v) => (
         <button key={v} style={btn(view === v)} onClick={() => setView(v)} data-view={v}>
           {LABEL[v]}
         </button>
       ))}
-      <button style={btn(false)} onClick={reset} title="Back to the hero view">
-        Reset
-      </button>
-      <button style={btn(false)} onClick={capture} title="Save the current view as PNG (stamped SIMULATED)">
-        Capture PNG
-      </button>
+      {DEBUG && (
+        <>
+          <button style={btn(false)} onClick={reset} title="Back to the hero view">
+            Reset
+          </button>
+          <button style={btn(false)} onClick={capture} title="Save the current view as PNG (stamped SIMULATED)">
+            Capture PNG
+          </button>
+        </>
+      )}
       <a href="#evidence" style={{ ...btn(false), textDecoration: "none" }} data-testid="evidence-link">
         Evidence
       </a>
