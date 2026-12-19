@@ -15,6 +15,7 @@ import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceDot, ReferenceL
 import { postLab, type LabEvent, type LabPolicy, type LabRequest, type LabResponse, type LabRun } from "../data/lab";
 import { POLICY_COLOR } from "./panel";
 import { C, FONT } from "./theme";
+import { NAV_H, SiteNav } from "./SiteNav";
 
 const FALLBACK_COLOR = "#3E8ED0";
 const COLOR: Record<LabPolicy, string> = { uncontrolled: POLICY_COLOR.uncontrolled, baari: POLICY_COLOR.baari, baari_fallback: FALLBACK_COLOR };
@@ -142,19 +143,13 @@ export function Lab() {
   const plugBack = () => setBackAt(Math.max((offlineAt ?? 0) + 1, minute));
 
   return (
+    <div style={scroller}>
+    <SiteNav active="lab" />
     <div style={page}>
-      <header style={{ display: "flex", alignItems: "baseline", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
-        <a href="#" style={{ ...link, fontFamily: FONT.display, fontSize: 22, color: C.accent, textDecoration: "none" }}>Baari</a>
-        <h1 style={{ margin: 0, font: `600 20px/1.2 ${FONT.display}`, color: C.ink }}>Model street lab</h1>
-        <span style={tag}>simulated · source: {data?.source ?? "sim"}</span>
-        <span style={{ flex: 1 }} />
-        <a href="#" style={link}>Street story</a>
-        <a href="#dashboard" style={link}>Dashboard</a>
-      </header>
-      <p style={{ ...muted, margin: "0 0 14px", maxWidth: 900 }}>
-        The hardware version of Baari was a 12 V model street with smart plugs and a pole unit. This is the same street in the
-        simulator. Cut the power, restore it, and watch the same evening twice. Unplug the pole unit during the evening to see the
-        plugs carry on alone. Every number comes from the engine (<code>POST /whatif</code>), not from this page.
+      <h1 style={{ margin: 0, font: `600 30px/1.15 ${FONT.display}`, color: C.ink, letterSpacing: -0.3 }}>Try it yourself</h1>
+      <p style={{ ...muted, margin: "6px 0 18px", maxWidth: 760, fontSize: 14 }}>
+        One street, two evenings side by side. Cut the power, bring it back, and see what happens with and without Baari. Halfway
+        through, unplug Baari's pole unit and watch the homes carry on alone.
       </p>
 
       <div style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 14, alignItems: "start" }}>
@@ -210,8 +205,13 @@ export function Lab() {
             <EventLog data={data} minute={minute} phase={phase} />
           </div>
           <Assumptions />
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+            <a href="#story" style={navBtn(false)}>← Watch the story</a>
+            <a href="#dashboard" style={navBtn(true)}>Next: does it work on every kind of evening? →</a>
+          </div>
         </main>
       </div>
+    </div>
     </div>
   );
 }
@@ -247,7 +247,7 @@ function Controls(props: {
   const p = props;
   const running = p.phase === "running" || p.phase === "done";
   return (
-    <aside style={{ ...card, display: "grid", gap: 14, position: "sticky", top: 14 }}>
+    <aside style={{ ...card, display: "grid", gap: 14, position: "sticky", top: NAV_H + 14 }}>
       <Field label="Street">
         <Seg options={(Object.keys(STREETS) as StreetKey[]).map((k) => ({ v: k, label: STREETS[k].homes + " homes" }))} value={p.street} onChange={p.setStreet} />
         <div style={{ ...muted, fontSize: 12, marginTop: 4 }}>
@@ -715,8 +715,8 @@ function EventLog({ data, minute, phase }: { data: LabResponse | null; minute: n
 
 function Assumptions() {
   return (
-    <section style={{ ...card, fontSize: 12.5 }}>
-      <b style={{ color: C.ink }}>From the hardware design to this page</b>
+    <details style={{ ...card, fontSize: 12.5 }}>
+      <summary style={{ color: C.ink, fontWeight: 600, cursor: "pointer" }}>What is simulated here, and what is assumed</summary>
       <ul style={{ margin: "6px 0 0", paddingLeft: 18, color: C.muted, display: "grid", gap: 3 }}>
         <li>Lamps and fans on a 12 V street become homes with a room heat model and 1 to 2 kW heaters (assumed mix).</li>
         <li>The power resistor that made the hardware street's voltage sag becomes a street cable that drops 6% at the far end at rated load (assumed, modelled).</li>
@@ -725,16 +725,18 @@ function Assumptions() {
         <li>The fan standing in for an oxygen concentrator is a registered 0.3 kW device that Baari never delays.</li>
         <li>Everything here is simulated, seed 7. Mesh radio loss and message signing are not modelled.</li>
       </ul>
-    </section>
+      <a href="#about" style={{ color: C.link, display: "inline-block", marginTop: 6 }}>How the whole system is built →</a>
+    </details>
   );
 }
 
 // ---------------------------------------------------------------- styles
 
-const page: CSSProperties = { height: "100%", overflowY: "auto", background: C.bg, color: "#D5DEEA", font: `13px/1.5 ${FONT.text}`, padding: "18px 22px 40px", boxSizing: "border-box" };
+const scroller: CSSProperties = { height: "100%", overflowY: "auto", background: C.bg };
+const page: CSSProperties = { color: "#D5DEEA", font: `13px/1.5 ${FONT.text}`, padding: "28px 24px 48px", boxSizing: "border-box", maxWidth: 1440, margin: "0 auto" };
+const navBtn = (primary: boolean): CSSProperties => ({ color: primary ? C.bg : C.ink, background: primary ? C.ink : "transparent", border: `1px solid ${C.borderHi}`, borderRadius: 9, padding: "8px 14px", textDecoration: "none", fontWeight: 600, fontSize: 13 });
 const card: CSSProperties = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: "12px 14px" };
 const muted: CSSProperties = { color: C.muted };
-const link: CSSProperties = { color: C.link, fontSize: 13 };
 const tag: CSSProperties = { fontSize: 11, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 999, padding: "1px 8px" };
 const th: CSSProperties = { textAlign: "left", fontWeight: 500, color: C.muted, padding: "4px 6px", borderBottom: `1px solid ${C.border}` };
 const td: CSSProperties = { padding: "4px 6px", borderBottom: `1px solid ${GRID}`, color: C.muted };

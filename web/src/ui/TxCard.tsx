@@ -8,6 +8,7 @@ import { txHealth, txTripText } from "../data/insights";
 import type { World } from "../data/telemetry";
 import { muted, panel, POLICY_COLOR, TONE } from "./panel";
 import { useUi } from "./uiStore";
+import { NAV_H } from "./SiteNav";
 
 const SPARK_MIN = 30;
 
@@ -41,7 +42,7 @@ export function TxCard({ world }: { world: World }) {
     </div>
   );
   return (
-    <div data-testid="tx-card" style={{ ...panel, position: "fixed", top: 62, right: 12, width: 250 }}>
+    <div data-testid="tx-card" style={{ ...panel, position: "fixed", top: NAV_H + 62, right: 12, width: 250 }}>
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <b>Transformer {recording.dtId}</b>
         <button

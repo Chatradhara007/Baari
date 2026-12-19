@@ -10,6 +10,7 @@ import { btn, muted, panel, POLICY_COLOR, segTrack } from "./panel";
 import { FeedBadge } from "./FeedBadge";
 import { MeterBody } from "./Story";
 import { useUi } from "./uiStore";
+import { NAV_H } from "./SiteNav";
 
 const WORLD_TABS = [
   { world: "uncontrolled", label: "Today: everyone at once" },
@@ -42,7 +43,7 @@ export function Explore() {
           ? `Tripped, street dark · ${mins}`
           : `Power back · ${mins}`;
   return (
-    <div data-testid="hud" data-status={status} style={{ ...panel, position: "fixed", top: 12, left: 12, width: 300, padding: "12px 14px" }}>
+    <div data-testid="hud" data-status={status} style={{ ...panel, position: "fixed", top: NAV_H + 12, left: 12, width: 300, padding: "12px 14px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <b style={{ fontSize: 15, color: "#E6EDF3" }}>Explore the street</b>
         <span style={{ ...muted, fontSize: 12 }}>{recording?.source === "real" ? "real" : "simulated"}</span>

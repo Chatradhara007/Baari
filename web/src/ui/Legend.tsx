@@ -8,7 +8,7 @@ const bar = (color: string): React.CSSProperties => ({ display: "block", height:
 const head: React.CSSProperties = { ...muted, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.6, marginTop: 10, marginBottom: 4 };
 
 export function Legend() {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   return (
     <div data-testid="legend" style={{ ...panel, position: "fixed", right: 12, bottom: 12, width: 236 }}>
       <button

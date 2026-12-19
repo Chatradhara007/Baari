@@ -18,6 +18,7 @@ import { WINDOW_HEX } from "../street/Live";
 import { btn, muted, panel, POLICY_COLOR, swatch } from "./panel";
 import { C, FONT } from "./theme";
 import { useUi } from "./uiStore";
+import { NAV_H } from "./SiteNav";
 
 const HOLD_S = 3.5;
 /** Meter scale: a little past the trip rule so the trip zone is visible. */
@@ -269,18 +270,23 @@ export function Story() {
           <button onClick={() => go(step - 1)} disabled={step === 0} style={{ ...btn(), opacity: step === 0 ? 0.4 : 1 }}>
             Back
           </button>
-          <button onClick={() => (last ? go(0) : go(step + 1))} style={btn("primary")}>
-            {last ? "Watch again" : "Next"}
-          </button>
+          {last ? (
+            <a href="#lab" data-testid="story-try" style={btn("primary")}>
+              Next: try it yourself →
+            </a>
+          ) : (
+            <button onClick={() => go(step + 1)} style={btn("primary")}>
+              Next
+            </button>
+          )}
           <span style={{ flex: 1 }} />
-          <a href="#lab" style={btn()}>
-            Model street lab
-          </a>
-          <a href="#dashboard" style={btn()}>
-            Dashboard
-          </a>
-          <button onClick={() => useUi.getState().setStory(false)} style={btn()}>
-            Explore the street
+          {last && (
+            <button onClick={() => go(0)} style={btn("off")}>
+              Watch again
+            </button>
+          )}
+          <button onClick={() => useUi.getState().setStory(false)} style={{ ...btn("off"), color: C.muted }} title="Leave the story and move the camera yourself">
+            Look around freely
           </button>
         </div>
       </div>
@@ -291,7 +297,7 @@ export function Story() {
 /** Transformer load against its rating and the trip rule, plus who has heat. */
 function Meter({ frame, world, homes }: { frame: StreetFrame | null; world: World; homes: number }) {
   return (
-    <div data-testid="meter" style={{ ...panel, position: "fixed", left: 16, top: 16, width: 270, padding: "14px 16px", animation: "baari-rise 0.4s ease-out" }}>
+    <div data-testid="meter" style={{ ...panel, position: "fixed", left: 16, top: NAV_H + 16, width: 270, padding: "14px 16px", animation: "baari-rise 0.4s ease-out" }}>
       <MeterBody frame={frame} world={world} homes={homes} />
     </div>
   );
@@ -365,13 +371,8 @@ function Intro({ evidence, ready }: { evidence: Evidence | null; ready: boolean 
       }}
     >
       <div style={{ maxWidth: 600, animation: "baari-rise 0.6s ease-out" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 28 }}>
-          <span style={{ font: `600 26px/1 ${FONT.display}`, color: C.ink }}>Baari</span>
-          <span style={{ width: 7, height: 7, borderRadius: 4, background: C.accent, boxShadow: `0 0 12px ${C.accent}` }} />
-          <span style={{ color: C.muted, fontSize: 13 }}>"turn" in Hindi and Urdu</span>
-        </div>
         <div style={{ color: C.accent, fontSize: 12, fontWeight: 600, letterSpacing: 1.6, textTransform: "uppercase" }}>
-          Winter power restoration · Kashmir
+          Kashmir · winter power cuts
         </div>
         <h1 style={{ font: `500 clamp(40px, 5.4vw, 68px)/1.05 ${FONT.display}`, color: C.ink, margin: "12px 0 18px", letterSpacing: -1 }}>
           When the power comes back, take turns.
@@ -381,31 +382,32 @@ function Intro({ evidence, ready }: { evidence: Evidence | null; ready: boolean 
           gives homes turns, coldest first, inside what the transformer can carry.
         </p>
         {h && (
-          <div style={{ display: "flex", alignItems: "baseline", gap: 14, marginTop: 26, flexWrap: "wrap" }}>
-            <span style={{ font: `600 40px/1 ${FONT.display}`, color: POLICY_COLOR.uncontrolled }}>{h.tripRatePct.uncontrolled?.toFixed(1)}%</span>
-            <span style={{ color: C.faint, fontSize: 22 }}>→</span>
-            <span style={{ font: `600 40px/1 ${FONT.display}`, color: POLICY_COLOR.baari }}>{h.tripRatePct.baari?.toFixed(1)}%</span>
-            <span style={{ color: C.muted, fontSize: 13, maxWidth: 220, lineHeight: 1.4 }}>
-              of {h.evenings} simulated evenings ended in a trip, with {h.adoptionPct}% of homes following Baari
-            </span>
+          <div style={{ marginTop: 28, paddingLeft: 14, borderLeft: `2px solid ${C.border}` }}>
+            <div style={{ color: C.muted, fontSize: 13 }}>
+              Evenings that ended in a trip, out of {h.evenings} simulated ({h.adoptionPct}% of homes using Baari)
+            </div>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 28, marginTop: 6 }}>
+              <span>
+                <span style={{ font: `600 34px/1 ${FONT.display}`, color: C.ink }}>{h.tripRatePct.uncontrolled?.toFixed(0)}%</span>
+                <span style={{ color: POLICY_COLOR.uncontrolled, fontSize: 13, marginLeft: 8 }}>today</span>
+              </span>
+              <span>
+                <span style={{ font: `600 34px/1 ${FONT.display}`, color: C.ink }}>{h.tripRatePct.baari?.toFixed(0)}%</span>
+                <span style={{ color: POLICY_COLOR.baari, fontSize: 13, marginLeft: 8 }}>with Baari</span>
+              </span>
+            </div>
           </div>
         )}
         <div style={{ display: "flex", gap: 10, marginTop: 30, flexWrap: "wrap" }}>
           <button data-testid="intro-start" onClick={start} disabled={!ready} style={{ ...btn("primary"), fontSize: 15, padding: "10px 18px", opacity: ready ? 1 : 0.6 }}>
-            {ready ? "▶  Watch the story" : "Loading the street…"}
+            {ready ? "▶  See what happens (1 min)" : "Loading the street…"}
           </button>
           <a href="#lab" data-testid="intro-lab" style={{ ...btn(), fontSize: 15, padding: "10px 18px" }}>
-            Try the model street
+            Skip to: try it yourself
           </a>
-          <a href="#dashboard" style={{ ...btn(), fontSize: 15, padding: "10px 18px" }}>
-            Open the dashboard
-          </a>
-          <button onClick={() => useUi.getState().setStory(false)} style={{ ...btn("off"), fontSize: 15, padding: "10px 14px", color: C.muted }}>
-            Explore the street →
-          </button>
         </div>
         <div style={{ color: C.faint, fontSize: 12, marginTop: 34 }}>
-          Simulated street and results, labelled as such · runs on AWS · WeMakeDevs Winter Hacks 2026
+          <i>Baari</i> means “your turn”. Every street and result here is simulated · WeMakeDevs Winter Hacks 2026
         </div>
       </div>
     </div>
