@@ -5,6 +5,8 @@ import { useStreetRefs, type PaneRef } from "./refs";
 import { DomLabels } from "./DomLabels";
 import { streetLayout } from "./kit/layout";
 import type { KitMaterials } from "./kit/materials";
+import { useUi } from "../ui/uiStore";
+import { DEBUG } from "../ui/debug";
 import { STREET_SEED, createRng } from "./rng";
 
 /** Per-home handles the telemetry link will use (plan: "streetIndex"). */
@@ -67,7 +69,9 @@ export function mapPanesToHomes(placed: PlacedPane[], houseIds: string[]): PaneR
   return refs;
 }
 
+/** B1-B12 labels: in the Aerial plan view, or always with `?debug`. */
 export function Houses({ mats, seed = STREET_SEED, labels = true }: { mats: KitMaterials; seed?: number; labels?: boolean }) {
+  const view = useUi((s) => s.view);
   const street = useMemo(() => buildHouses(seed, mats), [seed, mats]);
   useEffect(() => {
     useStreetRefs.getState().set({
@@ -85,7 +89,7 @@ export function Houses({ mats, seed = STREET_SEED, labels = true }: { mats: KitM
   return (
     <>
       <primitive object={street.root} />
-      {labels && <DomLabels items={street.labels} />}
+      {labels && <DomLabels items={street.labels} visible={DEBUG || view === "aerial"} />}
     </>
   );
 }

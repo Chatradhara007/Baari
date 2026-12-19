@@ -11,6 +11,7 @@ Transformer-aware turn-taking for winter power restoration (Kashmir). Winter Hac
 - Person 1: sim/, lambdas/, infra/, statemachines/, data/, docs/contracts.md
 - Person 2: web/, docs/ (story pages), README story sections
 Stay in your folders; coordinate through docs/contracts.md.
+- From 19 Dec 2026 one person (the repo owner, with Claude Code) holds both roles; contracts still change only with a team note.
 
 ## Layout
 infra/ (SAM, ap-south-1) | sim/ | lambdas/ | statemachines/ | web/ | data/ | docs/

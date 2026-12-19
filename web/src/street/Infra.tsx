@@ -22,18 +22,30 @@ import { useUi } from "../ui/uiStore";
 import { STREET_SEED, createRng } from "./rng";
 
 /**
- * Plan positions (x). Poles stand on the lane edge (z = +/-3) so the line runs straight and
- * parallel to the lane. P2 -> P4 from the plan is replaced by P3 -> P4 along the north side:
+ * Plan positions (x). Poles stand 0.7 m inside the lane edge (z = +/-2.3) so the line runs straight
+ * and parallel to the lane and its outer conductor (0.7 m from the pole) stays clear of the
+ * overhanging upper floors (facades from z = +/-3.4). At z = +/-3 the line ran through them.
+ * P2 -> P4 from the plan is replaced by P3 -> P4 along the north side:
  * one lane crossing (P2 -> P3) instead of two keeps the network readable.
  */
+export const LINE_Z = 2.3;
 export const POLES = [
-  { id: "P1", x: 8, z: -3, lamp: true },
-  { id: "P2", x: 36, z: -3, lamp: false },
-  { id: "P3", x: 28, z: 3, lamp: false },
-  { id: "P4", x: 52, z: 3, lamp: true },
+  { id: "P1", x: 8, z: -LINE_Z, lamp: true },
+  { id: "P2", x: 36, z: -LINE_Z, lamp: false },
+  { id: "P3", x: 28, z: LINE_Z, lamp: false },
+  { id: "P4", x: 52, z: LINE_Z, lamp: true },
 ] as const;
-/** Transformer: south side at x = 22, 0.8 m into the lane from the snowbank (z = -3). */
-export const TX_POS = { x: 22, z: -2.2 } as const;
+/**
+ * Poles outside the street that carry the lines on into the neighbourhood until the fog hides
+ * them (west on the south side with the 11 kV feed, east on the north side).
+ */
+const OUTER_WEST = [-16, -40, -64, -88, -112];
+const OUTER_EAST = [76, 100, 124, 148, 172];
+/** Where the lines end, far inside the fog. */
+const LINE_END_WEST = -150;
+const LINE_END_EAST = 210;
+/** Transformer: south side at x = 22, 0.8 m lane-side of the pole line, as before. */
+export const TX_POS = { x: 22, z: -LINE_Z + 0.8 } as const;
 /**
  * Sag as a fraction of span length. All conductors of one span hang together (same sag), but
  * each span gets its own small variation so the line does not look ruler-straight.
@@ -86,6 +98,8 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
 
   // Poles, merged into one mesh.
   const poleParts = emptyParts();
+  /** Out-of-street poles: outside the shadow camera, so a separate mesh that casts no shadow. */
+  const outerParts = emptyParts();
   const poleLt: Vector3[][] = [];
   const poleService: Vector3[][] = [];
   const poleTel: Vector3[] = [];
@@ -100,6 +114,25 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
     poleTel.push(toWorld(m, built.telecom));
     if (built.lamp) lamps.push(toWorld(m, built.lamp));
   }
+  // Outer poles: same pole kit, taller in the west where they also carry the 11 kV feed.
+  const HT_Y = 10.0 + 1.6; // a little above the TX's HT pins, so the feed clears the LT arms
+  const outer = (xs: number[], z: number, ht: boolean) =>
+    xs.map((x) => {
+      const built = pole({ rand, laneSide: z < 0 ? 1 : -1, h: ht ? HT_Y + 0.4 : 11 });
+      const m = xform([x, 0, z], poleTilt(rand));
+      addParts(outerParts, built.parts, m);
+      let htPins: Vector3[] = [];
+      if (ht) {
+        addParts(outerParts, { geo: { paint: [box([0.1, 0.1, 1.6], [0, HT_Y - 0.22, 0], "#4A4F55")] }, panes: [] }, m);
+        htPins = [-0.65, 0, 0.65].map((dz) => {
+          addParts(outerParts, { geo: { paint: [cyl(0.07, 0.2, [0, HT_Y - 0.08, dz], "#8A5A3C", undefined, 8)] }, panes: [] }, m);
+          return toWorld(m, new Vector3(0, HT_Y + 0.05, dz));
+        });
+      }
+      return { lt: built.lt.map((v) => toWorld(m, v)), tel: toWorld(m, built.telecom), ht: htPins };
+    });
+  const west = outer(OUTER_WEST, -LINE_Z, true);
+  const east = outer(OUTER_EAST, LINE_Z, false);
   // Service brackets on each facade where drops land: built below, with the wires.
   const brackets = emptyParts();
 
@@ -129,18 +162,26 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
   // Power wires: the 4-conductor main, then service drops.
   const power: BufferGeometry[] = [];
   const drops: Network["drops"] = {};
-  const span = (a: Vector3[], b: Vector3[]) => {
+  const span = (a: Vector3[], b: Vector3[], far = false) => {
     const sag = vary(rand, MAIN_SAG);
-    for (let k = 0; k < a.length; k++) power.push(wire(a[k], b[k], { sag: sag * (1 + k * 0.03), radius: 0.02 }));
+    for (let k = 0; k < a.length; k++) power.push(wire(a[k], b[k], { sag: sag * (1 + k * 0.03), radius: 0.02, far }));
   };
-  const shift = (vs: Vector3[], dx: number) => vs.map((v) => v.clone().add(new Vector3(dx, 0, 0)));
   const [p1, p2, p3, p4] = poleLt;
-  span(shift(p1, 8 - 26), p1); // continues west, out of the street
   span(txWest, p1);
   span(txEast, p2);
   span(p2, p3); // the one lane crossing
   span(p3, p4);
-  span(p4, shift(p4, 18)); // continues east
+  // On out of the street, pole to pole, until the fog takes them.
+  const chain = (start: Vector3[], poles: { lt: Vector3[] }[], endX: number) => {
+    let prev = start;
+    poles.forEach((q, i) => {
+      span(prev, q.lt, i > 0);
+      prev = q.lt;
+    });
+    span(prev, prev.map((v) => v.clone().setX(endX)), true);
+  };
+  chain(p1, west, LINE_END_WEST);
+  chain(p4, east, LINE_END_EAST);
 
   let indexCount = power.reduce((n, g) => n + (g.index?.count ?? 0), 0);
   for (const h of layout) {
@@ -166,18 +207,32 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
 
   // Unpowered-colour wires: incoming 11 kV, HT jumpers, and one telecom cable per pole line.
   const dark: BufferGeometry[] = [];
-  for (const v of txHt) dark.push(wire(v, new Vector3(-14, v.y, v.z), { sag: 0.025, radius: 0.018 }));
+  // Incoming 11 kV: from the TX west along the outer poles' HT arms, into the fog.
+  {
+    let prev = txHt;
+    west.forEach((q, i) => {
+      for (let k = 0; k < 3; k++) dark.push(wire(prev[k], q.ht[k], { sag: 0.025, radius: 0.018, far: i > 0 }));
+      prev = q.ht;
+    });
+    for (const v of prev) dark.push(wire(v, v.clone().setX(LINE_END_WEST), { sag: 0.025, radius: 0.018, far: true }));
+  }
   for (let k = 0; k < 3; k++) {
     dark.push(wire(txHt[k], txFuse[k], { sag: 0.04, radius: 0.01 }));
     dark.push(wire(txFuse[k], txBush[k], { sag: 0.04, radius: 0.01 }));
   }
   const [t1, t2, t3, t4] = poleTel;
-  const tel = (a: Vector3, b: Vector3) => dark.push(wire(a, b, { sag: vary(rand, TELECOM_SAG), radius: 0.014 }));
-  tel(t1.clone().setX(-18), t1);
+  const tel = (a: Vector3, b: Vector3, far = false) => dark.push(wire(a, b, { sag: vary(rand, TELECOM_SAG), radius: 0.014, far }));
   tel(t1, t2);
   tel(t2, t3);
   tel(t3, t4);
-  tel(t4, t4.clone().setX(70));
+  {
+    let a = t1;
+    for (const q of west) (tel(a, q.tel, true), (a = q.tel));
+    tel(a, a.clone().setX(LINE_END_WEST), true);
+    let b = t4;
+    for (const q of east) (tel(b, q.tel, true), (b = q.tel));
+    tel(b, b.clone().setX(LINE_END_EAST), true);
+  }
 
   const powerMat = new MeshStandardMaterial({ color: WIRE_IDLE, emissive: WIRE_IDLE, emissiveIntensity: 0.6, roughness: 0.5 });
   const darkMat = new MeshStandardMaterial({ color: "#16191C", roughness: 0.6 });
@@ -193,6 +248,9 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
   const poleMesh = new Mesh(pm.geometry, pm.slots.map((s) => mats[s]));
   poleMesh.name = "poles";
   poleMesh.castShadow = poleMesh.receiveShadow = true;
+  const om = mergeParts(outerParts, [0, 0]);
+  const outerMesh = new Mesh(om.geometry, om.slots.map((s) => mats[s]));
+  outerMesh.name = "poles-outer";
 
   // Sodium lamp glass: one small mesh for both lamps, switched by the live controller.
   const lampGlassMat = new MeshBasicMaterial({ color: new Color("#FFB25A").multiplyScalar(4) });
@@ -202,7 +260,7 @@ export function buildNetwork(seed: number, mats: KitMaterials): Network {
   ) as unknown as Mesh<never, Material>;
   lampGlass.name = "lamp-glass";
 
-  root.add(poleMesh, powerMesh, darkMesh, tx, lampGlass);
+  root.add(poleMesh, outerMesh, powerMesh, darkMesh, tx, lampGlass);
   const labels: DomLabel[] = [
     ...POLES.map((P) => ({ id: P.id, text: P.id, at: new Vector3(P.x, 11.6, P.z), className: "label-pole" })),
     { id: "TX", text: "TX", at: new Vector3(TX_POS.x, 12, TX_POS.z), className: "label-tx" },

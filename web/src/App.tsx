@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { DebugHud } from "./data/DebugHud";
 import { startClock, useTelemetry } from "./data/store";
-import { WORLDS, type World } from "./data/telemetry";
 import { Street } from "./street/Street";
 import { HoverCard } from "./ui/HoverCard";
 import { Legend } from "./ui/Legend";
@@ -10,17 +9,17 @@ import { ViewBar } from "./ui/ViewBar";
 import { WhatIf } from "./ui/WhatIf";
 import { FeedBadge } from "./ui/FeedBadge";
 import { startFeed } from "./data/feed";
+import { Story } from "./ui/Story";
+import { useUi } from "./ui/uiStore";
 
 /**
  * Debug query params: `world` (which world the street shows), `t` (start at simMin t), `play`,
  * `mock` (recording name in public/mock; default street12), `replay` (skip live: shots, tests).
  */
-function params(): { world: World; t: number | null; play: boolean; mock: string | undefined; replay: boolean } {
+function params(): { t: number | null; play: boolean; mock: string | undefined; replay: boolean } {
   const q = new URLSearchParams(location.search);
-  const w = q.get("world") as World | null;
   const t = Number(q.get("t"));
   return {
-    world: w && WORLDS.includes(w) ? w : "baari",
     t: q.has("t") && Number.isFinite(t) ? t : null,
     play: q.has("play"),
     mock: q.get("mock") ?? undefined,
@@ -29,7 +28,10 @@ function params(): { world: World; t: number | null; play: boolean; mock: string
 }
 
 export function App() {
-  const { world, t, play, mock, replay } = params();
+  const { t, play, mock, replay } = params();
+  const world = useUi((s) => s.world);
+  const mode = useTelemetry((s) => s.mode);
+  const story = useUi((s) => s.story) && mode === "replay";
   useEffect(() => {
     const stopFeed = startFeed({
       forceReplay: replay,
@@ -49,12 +51,18 @@ export function App() {
   return (
     <>
       <Street world={world} />
-      <DebugHud />
-      <ViewBar />
-      <FeedBadge />
+      {story ? (
+        <Story />
+      ) : (
+        <>
+          <DebugHud />
+          <ViewBar />
+          <FeedBadge />
+          <Legend />
+          <WhatIf />
+        </>
+      )}
       <TxCard world={world} />
-      <Legend />
-      <WhatIf />
       <HoverCard world={world} />
     </>
   );
