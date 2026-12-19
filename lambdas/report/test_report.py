@@ -74,3 +74,16 @@ def test_falls_back_to_the_next_model_then_to_the_template(monkeypatch):
     monkeypatch.setattr(report, "_claude", lambda: client)
     text, by, why = report._generate(f)
     assert by == "template" and calls == ["m.one", "m.two"] and "m.two" in why
+
+
+def test_template_never_prints_none_when_a_world_is_missing():
+    only_today = {"dt": "DT-07", "simulated": True, "outsideC": -3.0, "cutHours": 3.0, "homes": 12,
+                  "ratedKva": 15.0, "worlds": {"uncontrolled": {"peakLoadPct": 165.1, "trips": 6,
+                                                                "firstTripMinute": 2.0}}}
+    text = template_report(only_today)
+    assert "None" not in text and "no Baari world" in text
+    only_baari = dict(only_today, worlds={"baari": {"peakLoadPct": 88.0, "trips": 0, "grants": 9,
+                                                     "coldestIndoorC": 8.1, "longestWaitMin": 31.0}})
+    text = template_report(only_baari)
+    assert "None" not in text and "no uncontrolled world" in text
+    assert unsupported_numbers(text, only_baari) == set()
