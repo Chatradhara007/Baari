@@ -15,7 +15,7 @@ import { useTelemetry, type Speed } from "../data/store";
 import type { StreetFrame } from "../data/adapt";
 import type { World } from "../data/telemetry";
 import { WINDOW_HEX } from "../street/Live";
-import { btn, muted, panel, POLICY_COLOR, swatch } from "./panel";
+import { btn, muted, panel, swatch } from "./panel";
 import { C, FONT } from "./theme";
 import { useUi } from "./uiStore";
 import { NAV_H } from "./SiteNav";
