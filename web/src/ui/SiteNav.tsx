@@ -19,6 +19,7 @@ const ITEMS: { id: Section; n?: number; label: string; href: string }[] = [
 export function SiteNav({ active, overlay = false }: { active: Section | null; overlay?: boolean }) {
   return (
     <header
+      className="site-nav"
       data-testid="site-nav"
       style={{
         position: overlay ? "fixed" : "sticky",
@@ -42,7 +43,7 @@ export function SiteNav({ active, overlay = false }: { active: Section | null; o
         <span style={{ font: `700 21px/1 ${FONT.display}`, color: C.ink }}>Baari</span>
         <span style={{ width: 6, height: 6, borderRadius: 3, background: C.accent }} />
       </a>
-      <nav style={{ display: "flex", gap: 4, height: "100%" }}>
+      <nav className="site-nav-items" style={{ display: "flex", gap: 4, height: "100%" }}>
         {ITEMS.map((it) => (
           <a key={it.id} href={it.href} aria-current={active === it.id ? "page" : undefined} style={item(active === it.id)} data-nav={it.id}>
             {it.n !== undefined && <span style={{ color: active === it.id ? C.accent : C.faint, marginRight: 7, fontVariantNumeric: "tabular-nums" }}>{it.n}</span>}
@@ -51,7 +52,7 @@ export function SiteNav({ active, overlay = false }: { active: Section | null; o
         ))}
       </nav>
       <span style={{ flex: 1 }} />
-      <span style={{ fontSize: 12, color: C.muted }}>All results simulated</span>
+      <span className="hide-sm" style={{ fontSize: 12, color: C.muted }}>All results simulated</span>
     </header>
   );
 }
