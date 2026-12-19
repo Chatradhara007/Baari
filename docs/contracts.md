@@ -21,7 +21,9 @@ and takes one of the first places, so the phone's home is always among the first
 | Term | Meaning |
 |---|---|
 | DT | Distribution transformer, e.g. `DT-07` (100 kVA, 80 homes in the demo street) |
-| policy | One of `uncontrolled`, `stagger`, `roundrobin`, `baari` |
+| policy | One of `uncontrolled`, `stagger`, `roundrobin`, `baari` (plus `baari_fallback` on request, see /whatif) |
+| P0 | A registered priority device, such as an oxygen concentrator: never deferred by Baari |
+| pole unit | The meter and scheduler on the transformer pole; when its heartbeat stops, plugs fall back to their own voltage |
 | grant | Permission for one home to run its heater now |
 | comfort band | `[comfortLo, comfortHi]` in °C, chosen by the home (16-20 lower edge, +2 upper edge) |
 
@@ -160,6 +162,37 @@ Response:
   Show it; don't hide it.
 _Team note 18 Dec: added `darkHomeMin`, `heatDeliveredKwh`, `homesNeverHeated` to `metrics` (whatif, runs,
 evidence tables); additive only._
+
+#### Hardware protocol fields (the solution document's plugs and pole unit, in software)
+Request, all optional and off by default, so existing calls get the same numbers:
+- `priorityHomes` (0..homes, default 0): homes with a registered P0 device (oxygen concentrator, 0.3 kW, always
+  wanted; assumed). Spread evenly along the street. `baari` and `baari_fallback` never defer them; `stagger` and
+  `roundrobin` delay them like any load behind their plug; a home without a plug never delays them.
+- `poleOfflineAtMin` (0..480, default `null`) and `poleBackAtMin` (>= offline, default `null` = stays silent): the
+  pole unit's heartbeat stops and starts. While it is silent, `baari` plugs run the fallback below. Other policies
+  don't use the pole unit and are unchanged.
+- `policies` (list, default the four): any of `uncontrolled`, `stagger`, `roundrobin`, `baari`, `baari_fallback`.
+  `baari_fallback` is Baari with no pole unit at all: every plug switches on with probability p, backs off and
+  halves p when its own modelled voltage is more than 3% below its own normal, and raises p by 0.05 while it is
+  healthy (AIMD). The study, live runs and the default response keep the four policies.
+- `events` (bool, default false): add each policy's `events`. New types: `heartbeat_lost`, `heartbeat_back`
+  (`homeId` null), `try_on` (`p`), `backoff` (`voltV`, `sagPct`, `p`).
+- `homeFrames` (bool, default false): add `homeFrames` per policy, one entry per simulated minute:
+  `{"ids": [...], "p0": [home index], "controlled": [bool], "state": ["hhwo..."], "queue": [[index, ...]] | null}`.
+  `state` has one character per home: `d` dark, `h` heater on, `w` wants heat and waits, `o` off; upper case
+  while that home's P0 device has power. `queue` lists waiting homes next-first (null for policies without turns).
+
+Metrics added: `jainWait` (Jain's index on each home's minutes wanting heat without it, including dark minutes;
+1.0 = everyone waited the same, so read it with `meanWaitMin`), `meanWaitMin`, `p0Homes`, `p0StartMin` (minutes
+until the last P0 device had power; `null` with no P0 homes), `p0DarkMin` (mean minutes each P0 device was without
+power after restoration). The study keeps `jainWait` and `meanWaitMin` only (its evenings have no P0 homes).
+
+Voltage: home voltages now include a shared low-voltage distributor that drops 6% at the far end at rated load
+(assumed; it plays the part of the hardware street's feeder resistor). Homes stand in id order from the
+transformer. `voltV` in live frames changes with it; it stays labelled modelled.
+_Team note 19 Dec: added `priorityHomes`, `poleOfflineAtMin`, `poleBackAtMin`, `policies`, `events`, `homeFrames`,
+policy `baari_fallback`, metrics `jainWait`, `meanWaitMin`, `p0Homes`, `p0StartMin`, `p0DarkMin`, and the
+distributor drop in modelled voltage. Additive only; the four policies' existing metrics are unchanged._
 
 ### `POST /restore-check`
 The lineman's question before closing the switch: what happens if power returns now, all at once vs with Baari.

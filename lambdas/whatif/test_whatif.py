@@ -68,3 +68,28 @@ def test_restore_check_with_named_scenario_is_labelled(tmp_path, monkeypatch):
     body = json.loads(handler({"routeKey": "POST /restore-check",
                                "body": json.dumps({"scenario": "srinagar-night"})})["body"])
     assert body["provenance"] == "weather: Open-Meteo observed; homes and cut length: simulated"
+
+
+def test_lab_options_pick_policies_and_add_events_and_home_frames():
+    req = {"homes": 12, "ratedKva": 15, "priorityHomes": 1, "poleOfflineAtMin": 10,
+           "policies": ["uncontrolled", "baari", "baari_fallback"], "events": True, "homeFrames": True}
+    res = handler({"body": json.dumps(req)})
+    assert res["statusCode"] == 200
+    body = json.loads(res["body"])
+    assert body["source"] == "sim"
+    assert list(body["policies"]) == ["uncontrolled", "baari", "baari_fallback"]
+    assert body["scenario"]["priorityHomes"] == 1 and body["scenario"]["poleOfflineAtMin"] == 10
+    baari = body["policies"]["baari"]
+    assert any(e["type"] == "heartbeat_lost" for e in baari["events"])
+    assert len(baari["homeFrames"]["state"][0]) == 12
+
+
+def test_default_response_has_no_events_or_home_frames():
+    body = json.loads(handler({"body": "{}"})["body"])
+    assert all(set(p) == {"trace", "metrics"} for p in body["policies"].values())
+
+
+def test_bad_lab_options_are_400():
+    for bad in ({"policies": ["magic"]}, {"policies": []}, {"policies": "baari"}, {"events": "yes"},
+                {"homeFrames": 1}):
+        assert handler({"body": json.dumps(bad)})["statusCode"] == 400

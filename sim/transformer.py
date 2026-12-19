@@ -9,6 +9,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+import numpy as np
+
 # IEC 60076-7 Table 5, distribution transformer, ONAN.
 OIL_EXP_X = 0.8          # oil exponent x
 WINDING_EXP_Y = 1.6      # winding exponent y
@@ -89,6 +91,10 @@ NOMINAL_V = 230.0          # single-phase low-voltage supply in India
 REGULATION_R_PCT = 1.2     # transformer resistance, % at rated load (assumed; Z about 4%)
 REGULATION_X_PCT = 3.8     # transformer reactance, % at rated load (assumed)
 SERVICE_OHM_RANGE = (0.05, 0.25)  # round-trip service-line resistance per home (assumed, 20 to 100 m of cable)
+# Shared low-voltage distributor (the street cable from the transformer to the last pole). The far end loses this
+# share of nominal at rated load (assumed: the usual design limit for LV drop in India is about 6%). The hardware
+# model street used a 1 ohm feeder resistor for the same job: load on the street sags everyone's voltage.
+DISTRIBUTOR_DROP_PCT = 6.0
 
 
 def secondary_voltage(load_kva: float, rated_kva: float) -> float:
@@ -100,6 +106,23 @@ def secondary_voltage(load_kva: float, rated_kva: float) -> float:
     sin_phi = (1.0 - cos_phi ** 2) ** 0.5
     drop_pct = (REGULATION_R_PCT * cos_phi + REGULATION_X_PCT * sin_phi) * (load_kva / rated_kva)
     return NOMINAL_V * (1.0 - drop_pct / 100.0)
+
+
+def distributor_drop_v(load_kva: float, rated_kva: float, pos: np.ndarray) -> np.ndarray:
+    """Volts lost along the shared distributor at each position (0 = transformer, 1 = far end).
+
+    Load spread evenly along a uniform cable drops pos * (2 - pos) of the far-end drop, so the far end
+    loses DISTRIBUTOR_DROP_PCT at rated load and a home next to the transformer almost nothing."""
+    pos = np.clip(np.asarray(pos, dtype=float), 0.0, 1.0)
+    return NOMINAL_V * DISTRIBUTOR_DROP_PCT / 100.0 * (load_kva / rated_kva) * pos * (2.0 - pos)
+
+
+def home_voltages(load_kva: float, rated_kva: float, pos: np.ndarray, home_kw: np.ndarray,
+                  service_ohm: np.ndarray) -> np.ndarray:
+    """Every home's modelled voltage: transformer regulation, then the distributor, then its own service line."""
+    v = secondary_voltage(load_kva, rated_kva) - distributor_drop_v(load_kva, rated_kva, pos)
+    amps = np.asarray(home_kw, dtype=float) * 1000.0 / (np.clip(v, 1.0, None) * POWER_FACTOR)
+    return v - amps * np.asarray(service_ohm, dtype=float)
 
 
 def home_voltage(secondary_v: float, kw: float, service_ohm: float) -> float:

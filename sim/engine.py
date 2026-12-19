@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import home, transformer as tx
-from .feeder import Scenario, Street, generate_street
+from .feeder import P0_KW, Scenario, Street, generate_street, line_params
 from .policies import POLICY_NAMES, Observation, make_policy
 
 CONTROL_INTERVAL_S = 60.0
@@ -25,18 +25,21 @@ class RunResult:
     trace: dict
     metrics: dict
     events: list[dict]
+    home_frames: dict | None = None
 
-    def to_api(self, include_events: bool = False) -> dict:
+    def to_api(self, include_events: bool = False, include_homes: bool = False) -> dict:
         out = {"trace": self.trace, "metrics": self.metrics}
         if include_events:
             out["events"] = self.events
+        if include_homes and self.home_frames is not None:
+            out["homeFrames"] = self.home_frames
         return out
 
 
 class Evening:
     """One policy on one simulated street, from the moment power is restored."""
 
-    def __init__(self, street: Street, sc: Scenario, policy_name: str) -> None:
+    def __init__(self, street: Street, sc: Scenario, policy_name: str, record_homes: bool = False) -> None:
         self.street = street
         self.sc = sc
         self.policy_name = policy_name
@@ -50,8 +53,13 @@ class Evening:
         self.free = ~street.controlled | street.ignorer
         self.base_kw = np.clip(street.base_kw_mean[None, :] + street.base_kw_noise, 0.05, None)
         n = street.n
-        # Per-home service-line resistance for the voltage model: deterministic per seed, independent stream.
-        self.service_ohm = np.random.default_rng([0x766F, int(sc.seed)]).uniform(*tx.SERVICE_OHM_RANGE, size=n)
+        # Position on the distributor and service-line resistance for the voltage model (own seeded stream).
+        self.line_pos, self.service_ohm = line_params(sc, n)
+        # Registered P0 devices (oxygen concentrators): always wanted; only a policy that registers them starts
+        # them at once. A timer or slot plug delays them like any other load; a home without a plug never does.
+        self.p0 = street.p0 if street.p0 is not None else np.zeros(n, dtype=bool)
+        self.p0_on = np.zeros(n, dtype=bool)
+        self.registers_p0 = bool(getattr(self.policy, "registers_p0", False))
 
         # State at restoration: homes and oil cooled through the cut.
         self.k = 0
@@ -85,6 +93,12 @@ class Evening:
         self.min_indoor = float(self.t_in.min())
         self.dark_home_min = 0.0  # home-minutes without power after restoration (what a trip costs)
         self.heat_kwh = 0.0  # heat delivered to homes: the service the evening exists for
+        self.p0_dark_min = 0.0  # P0 device-minutes without power after restoration
+        # Minutes each home wanted heat and had none: waiting its turn, or dark after a trip (for the fairness index).
+        self.wait_min = np.zeros(n)
+        self.ever_wanted = np.zeros(n, dtype=bool)
+        self.p0_first_on = np.full(n, np.nan)
+        self.home_v: np.ndarray | None = None  # each home's modelled voltage over the last step
 
         # Per-minute trace.
         n_min = self.steps // self.per_minute
@@ -93,6 +107,10 @@ class Evening:
             "meanIndoorC": np.zeros(n_min), "minIndoorC": np.zeros(n_min),
             "heatersOn": np.zeros(n_min, dtype=int), "powerOn": np.zeros(n_min, dtype=bool),
         }
+        # Optional per-home record, one entry per simulated minute (the lab page draws houses from it).
+        self.record_homes = record_homes
+        self.hf_state: list[str] = []
+        self.hf_queue: list[list[int]] = []
 
     @property
     def t_in(self) -> np.ndarray:
@@ -116,7 +134,8 @@ class Evening:
         if self.power_on:
             self.wants = home.update_wants(self.wants, self.t_in, s.comfort_lo, s.comfort_hi)
         if k % self.control_every == 0:
-            obs = Observation(t_min, self.t_in, self.wants, self.heater_on, self.load_kw, self.xf.hot_spot_c(), self.power_on)
+            obs = Observation(t_min, self.t_in, self.wants, self.heater_on, self.load_kw, self.xf.hot_spot_c(), self.power_on,
+                              self.home_v if self.power_on else None)
             dec = self.policy.decide(obs)
             self.allowed = dec.allowed
             for e in dec.events:
@@ -125,10 +144,17 @@ class Evening:
 
         if self.power_on:
             self.heater_on = self.wants & (self.allowed | self.free)
-            self.load_kw = float(s.heater_kw[self.heater_on].sum() + self.base_kw[k].sum())
+            self.p0_on = self.p0 & (self.allowed | self.free | self.registers_p0)
+            self.load_kw = float(s.heater_kw[self.heater_on].sum() + self.base_kw[k].sum() + P0_KW * self.p0_on.sum())
         else:
             self.heater_on = np.zeros(s.n, dtype=bool)
+            self.p0_on = np.zeros(s.n, dtype=bool)
             self.load_kw = 0.0
+        self.p0_dark_min += float((self.p0 & ~self.p0_on).sum()) * self.dt_min
+        cold = self.wants | (self.t_in < s.comfort_lo)
+        self.ever_wanted |= cold
+        self.wait_min += (cold & ~self.heater_on) * self.dt_min
+        self.p0_first_on[self.p0_on & np.isnan(self.p0_first_on)] = t_min
         load_pct = tx.kw_to_kva(self.load_kw) / sc.rated_kva * 100.0
         self.load_pct = load_pct
 
@@ -170,6 +196,9 @@ class Evening:
         if self.last_warm is None and self.warm_seen.all():
             self.last_warm = t_min + self.dt_min
 
+        self.home_v = self._home_volts(k) if self.power_on else None
+        if self.record_homes and k % self.per_minute == 0:
+            self._record_homes()
         self.k = k + 1
         if self.k % self.per_minute == 0:
             m = self.k // self.per_minute - 1
@@ -208,7 +237,19 @@ class Evening:
             "darkHomeMin": round(self.dark_home_min, 1),
             "heatDeliveredKwh": round(self.heat_kwh, 1),
             "homesNeverHeated": int((np.isnan(self.first_heat) & ~self.warm_seen).sum()),
+            "jainWait": jain(self.wait_min[self.ever_wanted]),
+            "meanWaitMin": round(float(self.wait_min[self.ever_wanted].mean()) if self.ever_wanted.any() else 0.0, 2),
+            "p0Homes": int(self.p0.sum()),
+            "p0StartMin": self._p0_start(horizon),
+            "p0DarkMin": None if not self.p0.any() else round(self.p0_dark_min / float(self.p0.sum()), 2),
         }
+
+    def _p0_start(self, horizon: float) -> float | None:
+        """Minutes until the last P0 device first had power (horizon if one never did); None with no P0 homes."""
+        if not self.p0.any():
+            return None
+        first = self.p0_first_on[self.p0]
+        return round(float(np.where(np.isnan(first), horizon, first).max()), 2)
 
     def trace(self, upto_min: int | None = None) -> dict:
         n = len(self.tr["loadPct"]) if upto_min is None else upto_min
@@ -218,7 +259,28 @@ class Evening:
         return out
 
     def result(self) -> RunResult:
-        return RunResult(self.policy_name, self.trace(), self.metrics(), self.events)
+        hf = None
+        if self.record_homes:
+            hf = {"ids": list(self.street.ids),
+                  "p0": [int(i) for i in np.flatnonzero(self.p0)],
+                  "controlled": [bool(c) for c in self.street.controlled & ~self.street.ignorer],
+                  "state": self.hf_state,
+                  "queue": self.hf_queue if hasattr(self.policy, "queue_pos") else None}
+        return RunResult(self.policy_name, self.trace(), self.metrics(), self.events, hf)
+
+    def _record_homes(self) -> None:
+        """One minute of the per-home record, taken at the start of the minute after this step.
+
+        `state` is one character per home: d dark, h heater on, w wants heat but waits, o off (warm).
+        A P0 home is upper case while its device has power. `queue` lists waiting homes by index, next first."""
+        chars = np.where(~np.full(self.street.n, self.power_on), "d",
+                         np.where(self.heater_on, "h", np.where(self.wants, "w", "o")))
+        chars = np.where(self.p0_on, np.char.upper(chars), chars)
+        self.hf_state.append("".join(chars.tolist()))
+        q = getattr(self.policy, "queue_pos", None)
+        if q is not None:
+            order = np.flatnonzero(q > 0)
+            self.hf_queue.append([int(i) for i in order[np.argsort(q[order], kind="stable")]])
 
     # ---- live mode: a frame for MQTT, and save/restore between Lambda invocations ----
 
@@ -229,11 +291,12 @@ class Evening:
         # round robin): there is no grant to show, which is different from "not granted".
         granted = getattr(self.policy, "granted", None)
         queue = getattr(self.policy, "queue_pos", None)
-        v_sec, home_kw = self._voltages()
+        v_sec, _ = self._voltages()
+        v_home = self._home_volts(max(self.k - 1, 0)) if v_sec is not None else None
         homes = [
             {"id": s.ids[i], "tIn": round(float(self.t_in[i]), 2), "heaterOn": bool(self.heater_on[i]),
              "want": bool(self.wants[i]),
-             "voltV": None if v_sec is None else round(tx.home_voltage(v_sec, float(home_kw[i]), float(self.service_ohm[i])), 1),
+             "voltV": None if v_home is None else round(float(v_home[i]), 1),
              "granted": bool(granted[i]) if granted is not None else None,
              "queuePos": int(queue[i]) or None if queue is not None else None,
              "source": s.source(i)}
@@ -260,13 +323,20 @@ class Evening:
             return None, np.zeros(self.street.n)
         kk = max(self.k - 1, 0)
         base = self.base_kw[kk] if self.load_kw > 0 else np.zeros(self.street.n)
-        kw = base + np.where(self.heater_on, self.street.heater_kw, 0.0)
+        kw = base + np.where(self.heater_on, self.street.heater_kw, 0.0) + P0_KW * self.p0_on
         return tx.secondary_voltage(tx.kw_to_kva(self.load_kw), self.sc.rated_kva), kw
 
-    _ARRAYS = ("x", "wants", "allowed", "heater_on", "deg_min", "warm_seen", "first_heat")
+    def _home_volts(self, k: int) -> np.ndarray:
+        """Each home's modelled voltage for step k's load: transformer, shared distributor, own service line."""
+        base = self.base_kw[k] if self.load_kw > 0 else np.zeros(self.street.n)
+        kw = base + np.where(self.heater_on, self.street.heater_kw, 0.0) + P0_KW * self.p0_on
+        return tx.home_voltages(tx.kw_to_kva(self.load_kw), self.sc.rated_kva, self.line_pos, kw, self.service_ohm)
+
+    _ARRAYS = ("x", "wants", "allowed", "heater_on", "deg_min", "warm_seen", "first_heat", "p0_on", "p0_first_on",
+               "wait_min", "ever_wanted")
     _SCALARS = ("k", "power_on", "dark_until", "over150_run", "load_kw", "load_pct", "trips", "first_trip",
                 "peak_pct", "peak_hs", "over100", "over150", "lol", "last_warm", "min_indoor",
-                "dark_home_min", "heat_kwh")
+                "dark_home_min", "heat_kwh", "p0_dark_min")
 
     def snapshot(self) -> dict:
         """JSON-safe state. Events already handed out are not kept."""
@@ -280,13 +350,16 @@ class Evening:
     def restore(cls, street: Street, sc: Scenario, policy_name: str, snap: dict) -> "Evening":
         ev = cls(street, sc, policy_name)
         for name in cls._ARRAYS:
-            setattr(ev, name, np.asarray(_dec(snap[name]), dtype=getattr(ev, name).dtype))
+            if name in snap:  # a run saved before a field existed keeps its default
+                setattr(ev, name, np.asarray(_dec(snap[name]), dtype=getattr(ev, name).dtype))
         for name in cls._SCALARS:
             if name in snap:  # a run started before a metric existed keeps its default
                 setattr(ev, name, _dec(snap[name]))
         ev.xf = tx.TransformerState(*snap["xf"])
         for key, val in snap["tr"].items():
             ev.tr[key] = np.asarray(_dec(val), dtype=ev.tr[key].dtype)
+        if ev.power_on and ev.k > 0:
+            ev.home_v = ev._home_volts(ev.k - 1)
         if hasattr(ev.policy, "load_state"):
             ev.policy.load_state({key: _dec(val) for key, val in snap["policy"].items()})
         if ev.k > 0:  # before the first step, keep the t=0 power_restored event made in __init__
@@ -314,19 +387,30 @@ def _dec(v):
     return v
 
 
-def simulate(street: Street, sc: Scenario, policy_name: str) -> RunResult:
+def jain(waits: np.ndarray) -> float:
+    """Jain's fairness index on waiting times: 1.0 when every home waited the same (or nobody waited)."""
+    w = np.asarray(waits, dtype=float)
+    sq = float((w ** 2).sum())
+    if w.size == 0 or sq == 0.0:
+        return 1.0
+    return round(float(w.sum()) ** 2 / (w.size * sq), 3)
+
+
+def simulate(street: Street, sc: Scenario, policy_name: str, record_homes: bool = False) -> RunResult:
     """Simulate `horizon_min` minutes after restoration under one policy."""
-    ev = Evening(street, sc, policy_name)
+    ev = Evening(street, sc, policy_name, record_homes)
     ev.run()
     return ev.result()
 
 
-def run_evening(sc: Scenario, policies: tuple[str, ...] = POLICY_NAMES) -> dict:
+def run_evening(sc: Scenario, policies: tuple[str, ...] = POLICY_NAMES, include_events: bool = False,
+                include_homes: bool = False) -> dict:
     """Run every policy on the identical simulated evening. Returns the /whatif response body."""
     started = time.perf_counter()
     sc = sc.clamped()
     street = generate_street(sc)
-    results = {name: simulate(street, sc, name).to_api() for name in policies}
+    results = {name: simulate(street, sc, name, include_homes).to_api(include_events, include_homes)
+               for name in policies}
     return {
         "source": "sim",
         "scenario": sc.to_api(),
