@@ -233,8 +233,8 @@ export function Story() {
           </button>
           <button onClick={() => (last ? go(0) : go(step + 1))}>{last ? "Watch again" : "Next"}</button>
           <span style={{ flex: 1 }} />
-          <a href="#evidence" style={{ color: "#cfd8e0" }}>
-            The study
+          <a href="#dashboard" style={{ color: "#cfd8e0" }}>
+            Dashboard
           </a>
           <button onClick={() => useUi.getState().setStory(false)}>Explore the street</button>
         </div>
