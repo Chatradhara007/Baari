@@ -38,7 +38,7 @@ const LANE_W = 6;
 export const MOON_DIR = new Vector3(10, 30, -20).normalize();
 const SKY_R = 1500;
 /** FOG_COLOR in Street.tsx (not imported: Street imports this file). Mountain feet fade into it. */
-const FOG_HEX = "#8C9BAB";
+const FOG_HEX = "#9AA7B5";
 
 /** Paints every vertex of a geometry one colour (non-indexed or indexed both fine). */
 function tint(g: BufferGeometry, color: Color | string): BufferGeometry {
@@ -127,7 +127,7 @@ function neighbourhood(seed: number) {
   }
   // Blocks behind both rows, lanes between them, kept to 2 floors so the street stands out.
   for (const side of [-1, 1] as const) {
-    for (const zf of [18, 44, 70]) {
+    for (const zf of [24, 50, 76]) {
       // Back-to-back pairs: one row faces the lane in front of it, the next faces the lane behind.
       // Each row is at most 9.8 m deep, so a 20.5 m block keeps the two rows from overlapping
       // (overlapping walls and roofs z-fight and flicker once the scene is lit).
@@ -246,7 +246,7 @@ function skyDome(): BufferGeometry {
   const g = new SphereGeometry(SKY_R, 32, 16);
   const pos = g.getAttribute("position");
   const zenith = new Color("#5F7690");
-  const horizon = new Color("#C4CCD4");
+  const horizon = new Color(FOG_HEX); // fogged ground meets the sky without a seam
   const col = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
     const t = Math.max(0, pos.getY(i) / SKY_R);

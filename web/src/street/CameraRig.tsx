@@ -20,7 +20,8 @@ interface Pose {
 }
 
 const UP = new Vector3(0, 1, 0);
-export const FOG_DENSITY = 0.013;
+/** Fog density for the street-centred fog in Street.tsx (depth there is metres outside the street, plus a little camera distance). */
+export const FOG_DENSITY = 0.1;
 /** Walk: eye height and the part of the lane you can walk (the street is x 0..60, the lane z +-3). */
 const EYE_Y = 1.7;
 const WALK = { minX: -4, maxX: 64, halfZ: 2.4, speed: 4, turn: 1.6 };
@@ -29,7 +30,7 @@ export const POSES: Record<Exclude<View, "free">, Pose> = {
   // High over the south row: the north row's windows, every chimney, the wires and the TX in one frame.
   hero: { position: new Vector3(30, 46, -22), target: new Vector3(30, 0, 5), up: UP, fog: FOG_DENSITY },
   // Straight down on the lane; screen-up is -z so x runs left to right (south row on top).
-  aerial: { position: new Vector3(30, 58, 0), target: new Vector3(30, 0, 0), up: new Vector3(0, 0, -1), fog: 0.004 },
+  aerial: { position: new Vector3(30, 58, 0), target: new Vector3(30, 0, 0), up: new Vector3(0, 0, -1), fog: 0.05 },
   tx: { position: new Vector3(15.5, 6.5, 2.4), target: new Vector3(TX_POS.x, 5.6, TX_POS.z), up: UP, fog: FOG_DENSITY },
   // Standing in the lane at the west end, eye height, looking east down the street.
   walk: { position: new Vector3(3, EYE_Y, 0), target: new Vector3(13, EYE_Y, 0), up: UP, fog: FOG_DENSITY },
