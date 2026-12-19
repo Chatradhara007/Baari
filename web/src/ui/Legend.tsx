@@ -31,6 +31,9 @@ export function Legend() {
           <div><span style={swatch(WINDOW_HEX.on)} />power on, heater off</div>
           <div><span style={swatch(WINDOW_HEX.queued)} />waiting for its turn</div>
           <div><span style={swatch("#2A3138")} />dark (cut or trip)</div>
+          <div style={{ marginTop: 4 }}>
+            <span style={swatch("#8E9AA8")} />chimney smoke: home wants heat, has none (bukhari lit; visual only)
+          </div>
           <div style={{ ...muted, marginTop: 6 }}>Street wires · transformer load</div>
           <div><span style={line(LOAD_COLORS.cold)} />under 70 %</div>
           <div><span style={line(LOAD_COLORS.amber)} />70–100 %</div>

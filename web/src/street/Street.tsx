@@ -9,6 +9,7 @@ import { Picker } from "./Picker";
 import { RealPins } from "./RealPins";
 import { Infra } from "./Infra";
 import { Live } from "./Live";
+import { Smoke } from "./Smoke";
 import { Snow } from "./Snow";
 import { Surroundings } from "./Surroundings";
 import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
@@ -72,6 +73,7 @@ function Built({ world }: { world: World }) {
       <Houses mats={mats} />
       <Infra mats={mats} />
       <Live world={world} />
+      <Smoke world={world} />
       <RealPins world={world} />
     </>
   );
