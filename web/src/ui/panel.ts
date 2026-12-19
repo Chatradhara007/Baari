@@ -1,18 +1,19 @@
 import type { CSSProperties } from "react";
+import { C, FONT } from "./theme";
 
 export const panel: CSSProperties = {
-  font: "13px/1.45 system-ui, -apple-system, Segoe UI, sans-serif",
-  color: "#cfd8e0",
-  background: "rgba(8, 14, 20, 0.88)",
-  border: "1px solid rgba(230, 237, 243, 0.12)",
-  borderRadius: 10,
+  font: `13px/1.5 ${FONT.text}`,
+  color: "#D5DEEA",
+  background: C.glass,
+  border: `1px solid ${C.border}`,
+  borderRadius: 14,
   padding: "10px 12px",
-  boxShadow: "0 6px 24px rgba(0,0,0,0.35)",
-  backdropFilter: "blur(6px)",
+  boxShadow: "0 10px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04)",
+  backdropFilter: "blur(10px) saturate(1.2)",
   userSelect: "none",
 };
 
-export const muted: CSSProperties = { color: "#7f8b96" };
+export const muted: CSSProperties = { color: C.muted };
 
 export const TONE = { ok: "#30A46C", warn: "#F5A524", bad: "#E5484D", off: "#8E8E93" } as const;
 
@@ -35,11 +36,12 @@ export const btn = (kind: "primary" | "ghost" | "on" | "off" = "ghost"): CSSProp
   font: "inherit",
   fontSize: 13,
   lineHeight: "18px",
-  color: kind === "primary" || kind === "on" ? "#0e1820" : "#dbe3ea",
-  background: kind === "primary" || kind === "on" ? "#E6EDF3" : "transparent",
-  border: kind === "off" ? "1px solid transparent" : "1px solid rgba(230, 237, 243, 0.22)",
-  borderRadius: 7,
-  padding: "4px 10px",
+  fontWeight: kind === "primary" ? 600 : 500,
+  color: kind === "primary" || kind === "on" ? C.bg : "#DDE5F0",
+  background: kind === "primary" || kind === "on" ? C.ink : "transparent",
+  border: kind === "off" ? "1px solid transparent" : `1px solid ${C.borderHi}`,
+  borderRadius: 9,
+  padding: "5px 11px",
   cursor: "pointer",
   textDecoration: "none",
   whiteSpace: "nowrap",
@@ -50,7 +52,7 @@ export const segTrack: CSSProperties = {
   display: "inline-flex",
   gap: 2,
   padding: 2,
-  background: "rgba(230, 237, 243, 0.06)",
-  border: "1px solid rgba(230, 237, 243, 0.1)",
-  borderRadius: 9,
+  background: "rgba(170, 195, 235, 0.06)",
+  border: `1px solid ${C.border}`,
+  borderRadius: 11,
 };

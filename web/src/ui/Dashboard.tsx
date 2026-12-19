@@ -29,12 +29,13 @@ import {
 import { WORLDS, type World } from "../data/telemetry";
 import { Study } from "./Evidence";
 import { POLICY_COLOR } from "./panel";
+import { C, FONT } from "./theme";
 
-const INK = "#E6EDF3";
-const MUTED = "#8B98A5";
-const GRID = "#1E2A35";
-const CARD = "#111A22";
-const LINE_BORDER = "1px solid rgba(230,237,243,0.08)";
+const INK = C.ink;
+const MUTED = C.muted;
+const GRID = "#1A2638";
+const CARD = C.card;
+const LINE_BORDER = `1px solid ${C.border}`;
 /** Warning tone for costs: not the stagger amber, which is a series colour. */
 const COST = "#E8C468";
 const GOOD = "#3DD68C";
@@ -99,7 +100,10 @@ export function Dashboard() {
   return (
     <main ref={main} data-testid="evidence" data-status={ev.kind} data-tab={tab} style={page}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 24, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 22, fontWeight: 700 }}>Baari</div>
+        <a href="#" style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none" }}>
+          <span style={{ font: `600 26px/1 ${FONT.display}`, color: INK }}>Baari</span>
+          <span style={{ width: 7, height: 7, borderRadius: 4, background: C.accent, boxShadow: `0 0 10px ${C.accent}` }} />
+        </a>
         <nav style={{ display: "flex", gap: 16 }}>
           <a href="#" style={navLink}>
             Street story
@@ -207,7 +211,7 @@ function WhatHappened({ ev }: { ev: EvidenceData }) {
 function Big({ world, value }: { world: World; value: string }) {
   return (
     <div>
-      <div style={{ fontSize: "clamp(34px, 10vw, 52px)", fontWeight: 700, lineHeight: 1, color: INK }}>{value}</div>
+      <div style={{ font: `600 clamp(38px, 10vw, 60px)/1 ${FONT.display}`, color: INK, fontVariantNumeric: "tabular-nums" }}>{value}</div>
       <div style={{ marginTop: 6, color: MUTED }}>
         <Swatch world={world} />
         {NAME[world]}
@@ -231,7 +235,7 @@ function Tile({ title, note, h, field, digits, unit = "", cost }: { title: strin
             <Swatch world={w} />
             {NAME[w]}
           </span>
-          <span style={{ fontSize: 22, fontWeight: 600 }}>
+          <span style={{ font: `600 26px/1 ${FONT.display}`, fontVariantNumeric: "tabular-nums" }}>
             {n(h[field][w], digits)}
             {unit}
           </span>
@@ -533,7 +537,7 @@ function TrustSection() {
         )}
         {v.kind === "ready" && (
           <div style={card}>
-            <div style={{ fontSize: 22, fontWeight: 700 }}>
+            <div style={{ font: `600 24px/1.3 ${FONT.display}` }}>
               <span style={{ color: v.data.passed === v.data.total ? GOOD : COST }}>{v.data.passed === v.data.total ? "✓" : "⚠"}</span> {v.data.passed} / {v.data.total} model
               checks pass
               <span style={{ color: MUTED, fontSize: 13, fontWeight: 400 }}> · model {v.data.modelVersion}</span>
@@ -566,7 +570,7 @@ function TrustSection() {
 function Section({ n: num, title, sub, children }: { n?: number; title: string; sub: string; children: ReactNode }) {
   return (
     <section style={{ marginTop: 20 }}>
-      <h2 style={{ fontSize: 20, margin: 0, display: "flex", gap: 10, alignItems: "baseline" }}>
+      <h2 style={{ font: `600 26px/1.2 ${FONT.display}`, letterSpacing: -0.3, margin: 0, display: "flex", gap: 10, alignItems: "baseline" }}>
         {num !== undefined && <span style={{ color: MUTED, fontSize: 14 }}>{num}</span>}
         {title}
       </h2>
@@ -641,9 +645,9 @@ const page: CSSProperties = {
   overflowY: "auto",
   boxSizing: "border-box",
   padding: "24px max(24px, calc((100vw - 1200px) / 2)) 64px",
-  background: "#0B1218",
+  background: `radial-gradient(1200px 500px at 70% -10%, #13213B 0%, rgba(19,33,59,0) 70%), ${C.bg}`,
   color: INK,
-  font: "14px/1.5 system-ui, -apple-system, Segoe UI, sans-serif",
+  font: `14px/1.55 ${FONT.text}`,
 };
 const tabBar: CSSProperties = {
   position: "sticky",
@@ -654,14 +658,15 @@ const tabBar: CSSProperties = {
   overflowX: "auto",
   margin: "20px 0 0",
   padding: "10px 0",
-  background: "#0B1218",
-  borderBottom: "1px solid rgba(230,237,243,0.1)",
+  background: "rgba(7,12,22,0.92)",
+  backdropFilter: "blur(8px)",
+  borderBottom: `1px solid ${C.border}`,
 };
 const tabStyle = (on: boolean): CSSProperties => ({
   flex: "none",
   color: on ? INK : MUTED,
-  background: on ? "#16222C" : "transparent",
-  border: on ? "1px solid rgba(230,237,243,0.14)" : "1px solid transparent",
+  background: on ? C.cardHi : "transparent",
+  border: on ? `1px solid ${C.borderHi}` : "1px solid transparent",
   borderRadius: 8,
   padding: "6px 12px",
   textDecoration: "none",
@@ -669,7 +674,7 @@ const tabStyle = (on: boolean): CSSProperties => ({
   whiteSpace: "nowrap",
 });
 const stepBtn = (primary: boolean): CSSProperties => ({
-  color: primary ? "#0B1218" : INK,
+  color: primary ? C.bg : INK,
   background: primary ? INK : "transparent",
   border: LINE_BORDER,
   borderRadius: 8,
@@ -677,7 +682,13 @@ const stepBtn = (primary: boolean): CSSProperties => ({
   textDecoration: "none",
   fontWeight: 600,
 });
-const card: CSSProperties = { background: CARD, border: LINE_BORDER, borderRadius: 10, padding: 16 };
+const card: CSSProperties = {
+  background: `linear-gradient(180deg, ${C.cardHi} -40%, ${CARD} 60%)`,
+  border: LINE_BORDER,
+  borderRadius: 14,
+  padding: 18,
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
+};
 const navLink: CSSProperties = { color: MUTED, textDecoration: "none", paddingBottom: 2 };
 const pill: CSSProperties = { color: MUTED, border: LINE_BORDER, borderRadius: 999, padding: "2px 10px", fontSize: 12 };
 const th: CSSProperties = { fontWeight: 400, padding: "0 0 6px 8px", whiteSpace: "nowrap" };
@@ -685,7 +696,7 @@ const td: CSSProperties = { padding: "6px 0 6px 8px", textAlign: "right", fontVa
 const chip = (on: boolean): CSSProperties => ({
   font: "inherit",
   fontSize: 12,
-  color: on ? "#0B1218" : INK,
+  color: on ? C.bg : INK,
   background: on ? INK : "transparent",
   border: LINE_BORDER,
   borderRadius: 999,

@@ -1,11 +1,48 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/fraunces";
+
 html,
 body,
 #root {
   margin: 0;
   width: 100%;
   height: 100%;
-  background: #0e1820;
+  background: #070c16;
   overflow: hidden;
+  font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv11", "ss01";
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid #f3c98b;
+  outline-offset: 2px;
+}
+button:not(:disabled):hover,
+a[role="tab"]:hover {
+  filter: brightness(1.12);
+}
+::selection {
+  background: rgba(243, 201, 139, 0.35);
+}
+
+@keyframes baari-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .house-label {
