@@ -27,7 +27,7 @@ class Scenario:
     horizon_min: float = 120.0
     dt_s: float = 10.0
     pre_cut_load_pct: float = 80.0
-    reclose_after_min: float | None = None  # None: a tripped DT stays dark for the horizon
+    reclose_after_min: float | None = None  # None: a tripped DT stays dark for the horizon (the study's assumption)
 
     def clamped(self) -> "Scenario":
         mix = np.clip(np.asarray(self.heater_mix, dtype=float), 0.0, None)
@@ -46,7 +46,7 @@ class Scenario:
             horizon_min=float(np.clip(self.horizon_min, 10.0, 480.0)),
             dt_s=float(np.clip(self.dt_s, 1.0, 60.0)),
             pre_cut_load_pct=float(np.clip(self.pre_cut_load_pct, 0.0, 150.0)),
-            reclose_after_min=self.reclose_after_min,
+            reclose_after_min=None if self.reclose_after_min is None else float(np.clip(self.reclose_after_min, 1.0, 480.0)),
         )
 
     def to_api(self) -> dict:
@@ -61,6 +61,7 @@ class Scenario:
             "ratedKva": d["rated_kva"],
             "seed": d["seed"],
             "horizonMin": d["horizon_min"],
+            "recloseAfterMin": d["reclose_after_min"],
         }
 
     @staticmethod
@@ -85,6 +86,8 @@ class Scenario:
         mix_f = tuple(float(x) for x in mix)
         if not all(math.isfinite(x) for x in mix_f):
             raise ValueError("heaterMix must be finite numbers")
+        reclose = body.get("recloseAfterMin")
+        reclose_f = None if reclose is None else num("recloseAfterMin", 0.0)
         seed = num("seed", base.seed)
         if seed != int(seed) or not 0 <= seed < 2**32:
             raise ValueError("seed must be a whole number from 0 to 4294967295")
@@ -98,6 +101,7 @@ class Scenario:
             rated_kva=num("ratedKva", base.rated_kva),
             seed=int(seed),
             horizon_min=num("horizonMin", base.horizon_min),
+            reclose_after_min=reclose_f,
         ).clamped()
 
 

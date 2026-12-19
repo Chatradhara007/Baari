@@ -56,15 +56,28 @@ class Uncontrolled:
 
 
 class FixedStagger:
-    """A random 0-10 minute delay per home after restoration (like nPlug and the UK pilots)."""
+    """A random 0-10 minute delay per home after every restoration (like nPlug and the UK pilots):
+    the device sees the supply come back, after the cut or after a reclose, and waits its delay."""
 
     name = "stagger"
 
     def __init__(self, street: Street, sc: Scenario) -> None:
         self._delay = street.stagger_delay_min
+        self._restored_at = 0.0
+        self._was_on = True
 
     def decide(self, obs: Observation) -> Decision:
-        return Decision(obs.t_min >= self._delay)
+        if obs.power_on and not self._was_on:
+            self._restored_at = obs.t_min
+        self._was_on = obs.power_on
+        return Decision(obs.t_min - self._restored_at >= self._delay)
+
+    def state(self) -> dict:
+        return {"restored_at": self._restored_at, "was_on": self._was_on}
+
+    def load_state(self, st: dict) -> None:
+        self._restored_at = float(st.get("restored_at", 0.0))
+        self._was_on = bool(st.get("was_on", True))
 
 
 class RoundRobin:
