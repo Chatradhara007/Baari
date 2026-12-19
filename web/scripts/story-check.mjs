@@ -24,6 +24,12 @@ try {
   page.on("console", (m) => m.type() === "error" && !/evidence|Failed to load resource/i.test(m.text()) && errors.push(m.text()));
   await page.goto(`${url}?replay`, { waitUntil: "load" });
   await page.waitForSelector("body[data-street-ready='true'] canvas", { timeout: 30_000 });
+  // The landing screen comes first: screenshot it, then start the story.
+  await page.waitForSelector("[data-testid='intro-start']:not([disabled])", { timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: resolve(root, "shots/story-0-intro.png") });
+  console.log(`intro: ${(await page.innerText("[data-testid='intro']")).split("\n").slice(0, 4).join(" | ")}`);
+  await page.click("[data-testid='intro-start']");
   const shot = async (k) => {
     // Read first: a screenshot under software rendering takes seconds while the story moves on.
     const caption = (await page.innerText("[data-testid='story']")).split("\n").slice(0, 2).join(" | ");

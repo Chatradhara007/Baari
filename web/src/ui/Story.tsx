@@ -16,6 +16,7 @@ import type { StreetFrame } from "../data/adapt";
 import type { World } from "../data/telemetry";
 import { WINDOW_HEX } from "../street/Live";
 import { btn, muted, panel, POLICY_COLOR, swatch } from "./panel";
+import { C, FONT } from "./theme";
 import { useUi } from "./uiStore";
 
 const HOLD_S = 3.5;
@@ -48,7 +49,7 @@ const fmt = (x: number, d = 0) => x.toFixed(d);
 
 const STEPS: Step[] = [
   {
-    title: "A winter evening in Srinagar",
+    title: "A winter evening in Kashmir",
     world: "uncontrolled",
     from: -1.9,
     to: () => -1.5,
@@ -144,6 +145,7 @@ export function Story() {
   const [step, setStep] = useState(0);
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const holdRef = useRef<number | null>(null);
+  const intro = useUi((s) => s.intro);
 
   useEffect(() => {
     getEvidence().then(setEvidence, () => setEvidence(null));
@@ -158,7 +160,7 @@ export function Story() {
   }, [drawn]);
 
   const facts = useMemo<Facts | null>(() => {
-    if (!recording || !drawn) return null;
+    if (!recording || !drawn || intro) return null;
     const first = recording.frames.baari?.[0] ?? recording.frames.uncontrolled?.[0];
     if (!first) return null;
     const trip = recording.events.uncontrolled?.find((e) => e.type === "trip") ?? null;
@@ -173,7 +175,7 @@ export function Story() {
       duration: recording.durationMin,
       evidence,
     };
-  }, [recording, evidence, drawn]);
+  }, [recording, evidence, drawn, intro]);
 
   const s = STEPS[step];
 
@@ -210,6 +212,7 @@ export function Story() {
   };
   useEffect(() => () => void (holdRef.current !== null && window.clearTimeout(holdRef.current)), []);
 
+  if (intro) return <Intro evidence={evidence} ready={drawn && !!recording} />;
   if (!facts) return null;
   const last = step === STEPS.length - 1;
   return (
@@ -218,16 +221,37 @@ export function Story() {
       <div
         data-testid="story"
         data-step={step}
-        style={{ ...panel, position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", width: 560, padding: "12px 16px", font: "14px/1.5 system-ui, sans-serif" }}
+        style={{
+          ...panel,
+          position: "fixed",
+          left: "50%",
+          bottom: 20,
+          transform: "translateX(-50%)",
+          width: "min(620px, calc(100vw - 32px))",
+          boxSizing: "border-box",
+          padding: "16px 20px",
+          font: `15px/1.55 ${FONT.text}`,
+          animation: "baari-rise 0.4s ease-out",
+        }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <b style={{ fontSize: 16 }}>{s.title}</b>
-          <span style={{ ...muted, font: "12px ui-monospace, monospace" }}>
-            {step + 1} / {STEPS.length} · simulated
+        <div style={{ display: "flex", gap: 4, marginBottom: 12 }} aria-hidden>
+          {STEPS.map((_, k) => (
+            <button
+              key={k}
+              onClick={() => go(k)}
+              title={STEPS[k].title}
+              style={{ all: "unset", cursor: "pointer", flex: 1, height: 4, borderRadius: 2, background: k <= step ? C.accent : "rgba(170,195,235,0.16)" }}
+            />
+          ))}
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+          <b style={{ font: `600 22px/1.2 ${FONT.display}`, color: C.ink, letterSpacing: -0.2 }}>{s.title}</b>
+          <span style={{ ...muted, fontSize: 12, whiteSpace: "nowrap" }}>
+            Step {step + 1} of {STEPS.length} · simulated
           </span>
         </div>
-        <div style={{ marginTop: 6 }}>{s.body(facts, t)}</div>
-        <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
+        <div style={{ marginTop: 8, color: "#D5DEEA" }}>{s.body(facts, t)}</div>
+        <div style={{ display: "flex", gap: 8, marginTop: 14, alignItems: "center", flexWrap: "wrap" }}>
           <button onClick={() => go(step - 1)} disabled={step === 0} style={{ ...btn(), opacity: step === 0 ? 0.4 : 1 }}>
             Back
           </button>
@@ -250,7 +274,7 @@ export function Story() {
 /** Transformer load against its rating and the trip rule, plus who has heat. */
 function Meter({ frame, world, homes }: { frame: StreetFrame | null; world: World; homes: number }) {
   return (
-    <div data-testid="meter" style={{ ...panel, position: "fixed", left: 16, top: 16, width: 270, padding: "12px 14px", font: "13px/1.5 system-ui, sans-serif" }}>
+    <div data-testid="meter" style={{ ...panel, position: "fixed", left: 16, top: 16, width: 270, padding: "14px 16px", animation: "baari-rise 0.4s ease-out" }}>
       <MeterBody frame={frame} world={world} homes={homes} />
     </div>
   );
@@ -273,7 +297,7 @@ export function MeterBody({ frame, world, homes, smoke = true }: { frame: Street
         <b>Transformer</b>
         <span style={{ color }}>{world === "baari" ? "with Baari" : "today"}</span>
       </div>
-      <div style={{ fontSize: 30, fontWeight: 700, marginTop: 4, color: !on ? "#7f8b96" : live ? color : "#E6EDF3" }}>
+      <div style={{ font: `600 34px/1.1 ${FONT.display}`, marginTop: 4, fontVariantNumeric: "tabular-nums", color: !on ? "#7f8b96" : live ? color : "#E6EDF3" }}>
         {!on ? (frame?.tripped ? "TRIPPED" : stage === "cut" ? "POWER CUT" : "—") : load !== null ? `${load.toFixed(0)}%` : "normal"}
       </div>
       <div style={{ ...muted, fontSize: 12 }}>load, % of its rating</div>
@@ -302,5 +326,68 @@ export function MeterBody({ frame, world, homes, smoke = true }: { frame: Street
         </div>
       )}
     </>
+  );
+}
+
+/** Landing screen over the street at dusk: what Baari is, the study's headline, three ways in. */
+function Intro({ evidence, ready }: { evidence: Evidence | null; ready: boolean }) {
+  const h = evidence?.headline ?? null;
+  const start = () => useUi.getState().setIntro(false);
+  return (
+    <div
+      data-testid="intro"
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        padding: "0 max(24px, 7vw)",
+        background: `linear-gradient(90deg, rgba(7,12,22,0.94) 0%, rgba(7,12,22,0.78) 38%, rgba(7,12,22,0.15) 75%, rgba(7,12,22,0) 100%)`,
+        font: `16px/1.6 ${FONT.text}`,
+        color: "#D5DEEA",
+      }}
+    >
+      <div style={{ maxWidth: 600, animation: "baari-rise 0.6s ease-out" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 28 }}>
+          <span style={{ font: `600 26px/1 ${FONT.display}`, color: C.ink }}>Baari</span>
+          <span style={{ width: 7, height: 7, borderRadius: 4, background: C.accent, boxShadow: `0 0 12px ${C.accent}` }} />
+          <span style={{ color: C.muted, fontSize: 13 }}>"turn" in Hindi and Urdu</span>
+        </div>
+        <div style={{ color: C.accent, fontSize: 12, fontWeight: 600, letterSpacing: 1.6, textTransform: "uppercase" }}>
+          Winter power restoration · Kashmir
+        </div>
+        <h1 style={{ font: `500 clamp(40px, 5.4vw, 68px)/1.05 ${FONT.display}`, color: C.ink, margin: "12px 0 18px", letterSpacing: -1 }}>
+          When the power comes back, take turns.
+        </h1>
+        <p style={{ margin: 0, fontSize: 17, maxWidth: 540 }}>
+          After a winter cut, every heater on the street switches on in the same second and the pole transformer trips again. Baari
+          gives homes turns, coldest first, inside what the transformer can carry.
+        </p>
+        {h && (
+          <div style={{ display: "flex", alignItems: "baseline", gap: 14, marginTop: 26, flexWrap: "wrap" }}>
+            <span style={{ font: `600 40px/1 ${FONT.display}`, color: POLICY_COLOR.uncontrolled }}>{h.tripRatePct.uncontrolled?.toFixed(1)}%</span>
+            <span style={{ color: C.faint, fontSize: 22 }}>→</span>
+            <span style={{ font: `600 40px/1 ${FONT.display}`, color: POLICY_COLOR.baari }}>{h.tripRatePct.baari?.toFixed(1)}%</span>
+            <span style={{ color: C.muted, fontSize: 13, maxWidth: 220, lineHeight: 1.4 }}>
+              of {h.evenings} simulated evenings ended in a trip, with {h.adoptionPct}% of homes following Baari
+            </span>
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 10, marginTop: 30, flexWrap: "wrap" }}>
+          <button data-testid="intro-start" onClick={start} disabled={!ready} style={{ ...btn("primary"), fontSize: 15, padding: "10px 18px", opacity: ready ? 1 : 0.6 }}>
+            {ready ? "▶  Watch the story" : "Loading the street…"}
+          </button>
+          <a href="#dashboard" style={{ ...btn(), fontSize: 15, padding: "10px 18px" }}>
+            Open the dashboard
+          </a>
+          <button onClick={() => useUi.getState().setStory(false)} style={{ ...btn("off"), fontSize: 15, padding: "10px 14px", color: C.muted }}>
+            Explore the street →
+          </button>
+        </div>
+        <div style={{ color: C.faint, fontSize: 12, marginTop: 34 }}>
+          Simulated street and results, labelled as such · runs on AWS · WeMakeDevs Winter Hacks 2026
+        </div>
+      </div>
+    </div>
   );
 }

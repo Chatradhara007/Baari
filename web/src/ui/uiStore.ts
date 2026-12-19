@@ -16,6 +16,8 @@ interface UiState {
   world: World;
   /** Guided story (default) or free exploring. */
   story: boolean;
+  /** The landing screen in front of the story (first visit only). */
+  intro: boolean;
   /** Bumped on every view request, so pressing the same preset again re-applies it. */
   viewSeq: number;
   hover: Hover | null;
@@ -24,6 +26,7 @@ interface UiState {
   setView: (v: View) => void;
   setWorld: (w: World) => void;
   setStory: (on: boolean) => void;
+  setIntro: (on: boolean) => void;
   reset: () => void;
   setHover: (h: Hover | null) => void;
   setTxOpen: (open: boolean) => void;
@@ -47,13 +50,15 @@ export const useUi = create<UiState>()((set) => ({
   view: initialView(),
   world: initialWorld(),
   story: initialStory(),
+  intro: initialStory() && !q.has("nointro"),
   viewSeq: 0,
   hover: null,
   txOpen: new URLSearchParams(location.search).has("txcard"),
   captureSeq: 0,
   setView: (view) => set((s) => ({ view, viewSeq: s.viewSeq + 1 })),
   setWorld: (world) => set({ world }),
-  setStory: (story) => set((s) => ({ story, view: "hero", viewSeq: s.viewSeq + 1 })),
+  setStory: (story) => set((s) => ({ story, intro: false, view: "hero", viewSeq: s.viewSeq + 1 })),
+  setIntro: (intro) => set({ intro }),
   reset: () => set((s) => ({ view: "hero", viewSeq: s.viewSeq + 1 })),
   setHover: (hover) => set({ hover }),
   setTxOpen: (txOpen) => set({ txOpen }),
