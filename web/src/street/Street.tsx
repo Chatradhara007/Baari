@@ -22,7 +22,8 @@ import type { World } from "../data/telemetry";
 export const LANE_LENGTH = 60;
 export const LANE_WIDTH = 6;
 
-export const FOG_COLOR = "#0E1820";
+/** Snowy dusk haze: light enough to sit on the paper pages, dark enough for lit windows to read. */
+export const FOG_COLOR = "#8C9BAB";
 export { FOG_DENSITY };
 
 /** Hero view: elevated three-quarter view down the lane (see CameraRig for all presets). */
@@ -46,7 +47,7 @@ function Ground() {
 function Moon() {
   const scene = useThree((st) => st.scene);
   const light = useMemo(() => {
-    const l = new DirectionalLight("#9DB7E0", 0.35); // dim moon
+    const l = new DirectionalLight("#DCE4EE", 0.9); // low dusk light
     l.position.set(40, 30, -20);
     l.target.position.set(30, 0, 0);
     l.castShadow = true;
@@ -118,7 +119,7 @@ function Post() {
   return (
     <EffectComposer multisampling={4}>
       <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.2} intensity={0.9} radius={0.7} />
-      <Vignette offset={0.3} darkness={0.55} />
+      <Vignette offset={0.35} darkness={0.25} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
   );
@@ -167,7 +168,7 @@ export function Street({ world = "baari" }: { world?: World }) {
       }}
     >
       <CameraRig />
-      <hemisphereLight args={["#1B2A3A", "#0D1218", 0.5]} />
+      <hemisphereLight args={["#C3D0DE", "#6B655C", 1.15]} />
       {/* Debug only: `?bright` adds fill light to inspect models. */}
       {new URLSearchParams(location.search).has("bright") && <ambientLight intensity={2.5} />}
       <Moon />

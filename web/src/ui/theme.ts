@@ -2,7 +2,7 @@
  * One theme for every page, "field report": warm paper, navy ink and one burnt-orange accent, like a
  * printed engineering field report. Colour is kept for state (heater on, waiting, trip, the policies);
  * the accent marks the brand and the main action only. Grotesk headings, Inter text, mono numbers.
- * The 3D street and the house drawings stay at night: they sit framed on the paper like photographs.
+ * The 3D street and the house drawings are lit as a snowy dusk, framed on the paper like photographs.
  * Data colours are not here: the policy colours are fixed by CLAUDE.md (panel.ts POLICY_COLOR) and
  * status tones live with the charts that use them.
  */
@@ -32,6 +32,6 @@ export const C = {
   /** Text and marks for good and bad outcomes on paper (darker steps of the policy green and red). */
   good: "#1F7F4C",
   bad: "#C2363C",
-  /** Night inset behind the drawn houses. */
-  night: "#161A20",
+  /** Dusk inset behind the drawn houses, matching the 3D street. */
+  night: "#3F4B59",
 } as const;

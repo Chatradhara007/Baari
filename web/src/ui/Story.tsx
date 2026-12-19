@@ -385,7 +385,7 @@ function Intro({ evidence, ready }: { evidence: Evidence | null; ready: boolean 
         <span style={{ position: "absolute", top: 14, right: 14, font: `500 11px/1 ${FONT.mono}`, color: "#fff", background: C.accent, padding: "5px 8px", borderRadius: 3 }}>
           Live 3D model
         </span>
-        <span style={{ position: "absolute", left: 16, bottom: 12, font: `500 12px/1 ${FONT.mono}`, color: "#E8E8E8" }}>One street on one transformer · simulated evening</span>
+        <span style={{ position: "absolute", left: 14, bottom: 14, font: `500 11px/1 ${FONT.mono}`, color: "#fff", background: "rgba(27,36,51,0.72)", padding: "5px 8px", borderRadius: 3 }}>One street on one transformer · simulated evening</span>
       </div>
       <div style={{ position: "absolute", top: NAV_H + 56, left: "max(24px, 3.5vw)", width: "min(560px, 44vw)", animation: "baari-rise 0.6s ease-out" }}>
         <div style={{ color: C.accent, font: `500 12px/1 ${FONT.mono}`, letterSpacing: 1.6, textTransform: "uppercase" }}>Winter power cuts · Kashmir</div>
