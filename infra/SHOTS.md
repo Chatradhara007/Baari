@@ -27,4 +27,3 @@ curl -X POST "$API/live/start" -H 'content-type: application/json' -d '{"preset"
 
 ## Don't show
 - The Telegram bot token, SSM parameter values, or the AWS account ID in the console header (crop it).
-- The lineman report with its Urdu lines from Amazon Translate (`translations.ur.by: "amazon-translate"`).
