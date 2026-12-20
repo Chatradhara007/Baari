@@ -367,9 +367,11 @@ function Intro({ evidence, ready }: { evidence: Evidence | null; ready: boolean 
     </span>
   );
   return (
-    <div data-testid="intro" style={{ position: "fixed", inset: 0, overflow: "hidden", font: `16px/1.6 ${FONT.text}`, color: C.body }}>
+    <div data-testid="intro" className="intro" style={{ position: "fixed", inset: 0, overflow: "hidden", font: `16px/1.6 ${FONT.text}`, color: C.body }}>
       <div
         aria-hidden
+        data-landing-window
+        className="intro-window"
         style={{
           position: "absolute",
           top: NAV_H + 48,
@@ -387,7 +389,7 @@ function Intro({ evidence, ready }: { evidence: Evidence | null; ready: boolean 
         </span>
         <span style={{ position: "absolute", left: 14, bottom: 14, font: `500 11px/1 ${FONT.mono}`, color: "#fff", background: "rgba(27,36,51,0.72)", padding: "5px 8px", borderRadius: 3 }}>One street on one transformer · simulated evening</span>
       </div>
-      <div style={{ position: "absolute", top: NAV_H + 56, left: "max(24px, 3.5vw)", width: "min(560px, 44vw)", animation: "baari-rise 0.6s ease-out" }}>
+      <div className="intro-copy" style={{ position: "absolute", top: NAV_H + 56, left: "max(24px, 3.5vw)", width: "min(560px, 44vw)", animation: "baari-rise 0.6s ease-out" }}>
         <div style={{ color: C.accent, font: `500 12px/1 ${FONT.mono}`, letterSpacing: 1.6, textTransform: "uppercase" }}>Winter power cuts · Kashmir</div>
         <h1 style={{ font: `700 clamp(38px, 3.9vw, 56px)/1.05 ${FONT.display}`, color: C.ink, margin: "18px 0 20px", letterSpacing: -1.2 }}>
           Bring the power back without tripping it again.
@@ -416,7 +418,7 @@ function Intro({ evidence, ready }: { evidence: Evidence | null; ready: boolean 
           </div>
         )}
       </div>
-      <div style={{ position: "absolute", left: "max(24px, 3.5vw)", right: "max(24px, 3.5vw)", bottom: 28, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", borderTop: `1px solid ${C.border}` }}>
+      <div className="intro-steps" style={{ position: "absolute", left: "max(24px, 3.5vw)", right: "max(24px, 3.5vw)", bottom: 28, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", borderTop: `1px solid ${C.border}` }}>
         {[
           ["01", "Watch", "One evening on one street, told in six steps.", null],
           ["02", "Try it", "Change the street, cut the pole unit, and see what happens.", "#lab"],

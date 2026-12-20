@@ -13,7 +13,12 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
+  CanvasTexture,
   Color,
+  CylinderGeometry,
+  DoubleSide,
+  Group,
+  Mesh,
   DynamicDrawUsage,
   InstancedMesh,
   MeshBasicMaterial,
@@ -28,6 +33,7 @@ import type { World } from "../data/telemetry";
 import { loadColor, WIRE_IDLE } from "./Infra";
 import { useStreetRefs, type PaneRef } from "./refs";
 import { createRng } from "./rng";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** Window colours (base hex, also used by the legend). */
 export const WINDOW_HEX = { heating: "#FF6A3D", on: "#FFD9A8", queued: "#6FA8FF", dark: "#05080B" } as const;
@@ -35,14 +41,45 @@ export const WINDOW_HEX = { heating: "#FF6A3D", on: "#FFD9A8", queued: "#6FA8FF"
 /** HDR colours: values above 1 bloom. */
 const C = {
   heat: new Color(WINDOW_HEX.heating).multiplyScalar(2.5),
-  light: new Color(WINDOW_HEX.on).multiplyScalar(0.8),
+  light: new Color(WINDOW_HEX.on).multiplyScalar(1.25),
   queued: new Color(WINDOW_HEX.queued).multiplyScalar(0.5),
-  rear: new Color("#FFD9A8").multiplyScalar(0.3),
+  rear: new Color("#FFD9A8").multiplyScalar(0.7),
   dark: new Color(WINDOW_HEX.dark),
   candle: new Color("#FF9A3D").multiplyScalar(0.6),
   lamp: new Color("#FFB25A").multiplyScalar(4),
 };
 const LAMP_INTENSITY = 18;
+/** Additive lamp glow colours (pool on the snow, cone in the air). */
+const POOL = new Color("#FF9A40").multiplyScalar(0.55);
+const CONE = new Color("#FFB25A").multiplyScalar(0.06);
+
+/** Soft radial falloff, white centre to transparent edge. */
+function radialTexture(): CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.35, "rgba(255,255,255,0.45)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new CanvasTexture(c);
+}
+
+/** Vertical falloff for the light cone: bright at the lamp (top, v = 1), gone at the ground. */
+function coneTexture(): CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 4;
+  c.height = 128;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(1, "rgba(255,255,255,0.05)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 128);
+  return new CanvasTexture(c);
+}
 const HEATER_INTENSITY = 3;
 const TWEEN_S = 0.12; // exp time constant: ~0.5 s to settle
 const SPARK_S = 0.6;
@@ -107,12 +144,35 @@ export function Live({ world }: { world: World }) {
       return l;
     });
     const flash = new PointLight("#FFFFFF", 0, 30, 2);
-    return { heaters, lamps, flash };
+    // Sodium glow: a soft pool on the snow and a faint cone through the falling snow, additive.
+    const poolMat = new MeshBasicMaterial({ map: radialTexture(), color: POOL, blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false });
+    const coneMat = new MeshBasicMaterial({ map: coneTexture(), color: CONE, blending: AdditiveBlending, transparent: true, depthWrite: false, side: DoubleSide, fog: false });
+    const glow = new Group();
+    glow.name = "lamp-glow";
+    if (refs.lamps.length) {
+      // One mesh for all pools and one for all cones (2 draw calls).
+      const pool = new Mesh(mergeGeometries(refs.lamps.map((v) => new PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(v.x, 0.03, v.z))), poolMat);
+      pool.renderOrder = 2;
+      const cone = new Mesh(
+        mergeGeometries(refs.lamps.map((v) => new CylinderGeometry(0.15, 2.6, v.y - 0.3, 24, 1, true).translate(v.x, (v.y - 0.3) / 2, v.z))),
+        coneMat,
+      );
+      cone.renderOrder = 3;
+      glow.add(pool, cone);
+    }
+    return { heaters, lamps, flash, glow, poolMat, coneMat };
   }, [camera, refs.panes, refs.lamps]);
   useEffect(() => {
-    const all = [...lights.heaters.map((h) => h.l), ...lights.lamps, lights.flash];
+    const all = [...lights.heaters.map((h) => h.l), ...lights.lamps, lights.flash, lights.glow];
     scene.add(...all);
-    return () => void scene.remove(...all);
+    return () => {
+      scene.remove(...all);
+      for (const m of lights.glow.children) (m as Mesh).geometry.dispose();
+      lights.poolMat.map?.dispose();
+      lights.coneMat.map?.dispose();
+      lights.poolMat.dispose();
+      lights.coneMat.dispose();
+    };
   }, [scene, lights]);
 
   // Spark particles: one instanced mesh of small additive quads.
@@ -193,6 +253,14 @@ export function Live({ world }: { world: World }) {
     // Lamps.
     const lampOn = shown.on ? 1 : 0;
     for (const l of lights.lamps) l.intensity += (lampOn * LAMP_INTENSITY - l.intensity) * k;
+    const glowK = (lights.lamps[0]?.intensity ?? 0) / LAMP_INTENSITY;
+    lights.poolMat.color.copy(POOL).multiplyScalar(glowK);
+    lights.coneMat.color.copy(CONE).multiplyScalar(glowK);
+    lights.glow.visible = glowK > 0.01;
+    // A cone seen from inside or close up reads as a solid wedge: fade it out within 9 m.
+    let near = Infinity;
+    for (const v of refs.lamps) near = Math.min(near, Math.hypot(camera.position.x - v.x, camera.position.z - v.z));
+    lights.coneMat.color.multiplyScalar(Math.min(1, Math.max(0, (near - 5) / 4)));
     if (lampGlass) (lampGlass.material as MeshBasicMaterial).color.copy(shown.on ? C.lamp : C.dark);
 
     // Wires.

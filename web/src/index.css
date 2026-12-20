@@ -73,6 +73,40 @@ a[role="tab"]:hover {
 
 /* Phones: side-by-side layouts stack, and the top bar scrolls sideways instead of wrapping. */
 @media (max-width: 820px) {
+  /* Landing: one scrolling column (copy, the 3D window, the three steps) instead of the desktop layout. */
+  .intro {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto !important;
+    padding: 0 20px 32px;
+  }
+  .intro > .intro-copy,
+  .intro > .intro-window,
+  .intro > .intro-steps {
+    position: relative !important;
+    inset: auto !important;
+    width: auto !important;
+    flex: none;
+  }
+  /* Flex order also sets paint order, so lift the text above the window's page-coloured shadow. */
+  .intro > .intro-copy,
+  .intro > .intro-steps {
+    z-index: 1;
+  }
+  .intro > .intro-copy {
+    order: 1;
+    margin-top: 80px;
+  }
+  .intro > .intro-window {
+    order: 2;
+    height: 58vh;
+    margin-top: 28px;
+  }
+  .intro > .intro-steps {
+    order: 3;
+    margin-top: 24px;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
   .stack-sm {
     grid-template-columns: minmax(0, 1fr) !important;
   }
