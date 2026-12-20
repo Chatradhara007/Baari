@@ -73,38 +73,26 @@ a[role="tab"]:hover {
 
 /* Phones: side-by-side layouts stack, and the top bar scrolls sideways instead of wrapping. */
 @media (max-width: 820px) {
-  /* Landing: one scrolling column (copy, the 3D window, the three steps) instead of the desktop layout. */
+  /* Landing: one scrolling column (copy, the 3D window, the three steps). */
   .intro {
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto !important;
-    padding: 0 20px 32px;
-  }
-  .intro > .intro-copy,
-  .intro > .intro-window,
-  .intro > .intro-steps {
-    position: relative !important;
-    inset: auto !important;
-    width: auto !important;
-    flex: none;
-  }
-  /* Flex order also sets paint order, so lift the text above the window's page-coloured shadow. */
-  .intro > .intro-copy,
-  .intro > .intro-steps {
-    z-index: 1;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto !important;
+    padding: 80px 20px 32px !important;
   }
   .intro > .intro-copy {
-    order: 1;
-    margin-top: 80px;
+    grid-column: 1 !important;
+    grid-row: 1 !important;
   }
   .intro > .intro-window {
-    order: 2;
+    grid-column: 1 !important;
+    grid-row: 2 !important;
     height: 58vh;
-    margin-top: 28px;
+    margin-top: 4px;
   }
   .intro > .intro-steps {
-    order: 3;
-    margin-top: 24px;
+    grid-column: 1 !important;
+    grid-row: 3 !important;
+    margin-top: 24px !important;
     grid-template-columns: minmax(0, 1fr) !important;
   }
   .stack-sm {
