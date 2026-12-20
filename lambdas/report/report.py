@@ -1,8 +1,8 @@
-"""GET /runs/{runId}/report: a 4-line lineman report (English + Hindi) for one live evening.
+"""GET /runs/{runId}/report: a lineman report (English + Hindi, plus Urdu by Amazon Translate) for one live evening.
 
-Claude on Amazon Bedrock writes the words; the numbers come only from the run's stored metrics
-and event log. Every number in the model's text is checked against those facts, and if any is
-not found the deterministic template report is served instead (`generatedBy: "template"`).
+The English and Hindi lines are a deterministic template filled only from the run's stored metrics and
+event log. Amazon Translate turns the English lines into Urdu (J&K's official language); every number in
+the Urdu text is checked against those facts, and if any is not found the Urdu is left out.
 """
 from __future__ import annotations
 
@@ -10,30 +10,13 @@ import json
 import logging
 import os
 import re
-import time
 from collections import Counter
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
 HEADERS = {"content-type": "application/json", "cache-control": "no-store"}
-# Tried in order: the first model this AWS account can call is used. Override with REPORT_MODEL_ID (comma-separated).
-# Not a template parameter on purpose: `sam deploy` reuses a stack's old parameter values, which pinned Opus 5.5 alone.
-# Called through the bedrock-runtime Converse API from ap-south-1, which serves Claude only through cross-Region
-# inference profiles (the bedrock-mantle endpoint has no Mumbai Region, so it answered "model does not exist"):
-# Opus 5.5 global, then Opus 5 on the India geo profile (Mumbai + Hyderabad), then Sonnet 5.5 global.
-MODEL_IDS = [m.strip() for m in os.environ.get(
-    "REPORT_MODEL_ID",
-    "global.anthropic.claude-opus-5-5,in.anthropic.claude-opus-5,global.anthropic.claude-sonnet-5-5").split(",") if m.strip()]
-# API Gateway gives up at 30 s: stop trying further models after this many seconds and serve the template.
-MODEL_BUDGET_S = 14.0
-
-SYSTEM = (
-    "You write a short end-of-evening report for a KPDCL lineman about one distribution transformer. "
-    "The feeder is simulated; say so once. Use only the numbers in the FACTS JSON, written exactly as "
-    "they appear there; never compute, round or invent a number; write digits as 0-9 in both languages. Output exactly 8 lines: 4 lines in "
-    "plain English, then the same 4 lines in Hindi (Devanagari). No headings, no bullets, no markdown."
-)
+TRANSLATE_REGION = os.environ.get("TRANSLATE_REGION", "ap-south-1")
 
 _clients: dict = {}
 
@@ -46,35 +29,14 @@ def _ddb():
     return _clients["ddb"]
 
 
-class _ConverseClient:
-    """`messages.create(...)` over boto3's bedrock-runtime Converse API, returning the two fields we read
-    (`stop_reason`, text `content` blocks). boto3 is in the Lambda runtime, so the function has no dependencies."""
-
-    def __init__(self, region: str) -> None:
+def _translate():
+    if "translate" not in _clients:
         import boto3
         from botocore.config import Config
 
-        self._rt = boto3.client("bedrock-runtime", region_name=region,
-                                config=Config(read_timeout=20, connect_timeout=5, retries={"max_attempts": 1}))
-        self.messages = self
-
-    def create(self, model: str, max_tokens: int, system: str, messages: list[dict], **_ignored):
-        res = self._rt.converse(
-            modelId=model, system=[{"text": system}],
-            messages=[{"role": m["role"], "content": [{"text": m["content"]}]} for m in messages],
-            inferenceConfig={"maxTokens": max_tokens})
-        blocks = [type("B", (), {"type": "text", "text": c["text"]})()
-                  for c in res["output"]["message"]["content"] if "text" in c]
-        stop = {"end_turn": "end_turn", "max_tokens": "max_tokens"}.get(res.get("stopReason", ""), res.get("stopReason"))
-        if stop == "content_filtered":
-            stop = "refusal"
-        return type("R", (), {"stop_reason": stop, "content": blocks})()
-
-
-def _claude():
-    if "claude" not in _clients:
-        _clients["claude"] = _ConverseClient(os.environ.get("BEDROCK_REGION", "ap-south-1"))
-    return _clients["claude"]
+        _clients["translate"] = boto3.client("translate", region_name=TRANSLATE_REGION,
+                                             config=Config(read_timeout=8, connect_timeout=3, retries={"max_attempts": 2}))
+    return _clients["translate"]
 
 
 # ---------- pure parts (tested) ----------
@@ -155,6 +117,38 @@ def unsupported_numbers(text: str, f: dict) -> set[str]:
     return numbers_in(text) - allowed_numbers(f)
 
 
+# Eastern Arabic and Urdu (Extended Arabic-Indic) digits, as a translation may write them.
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫", "01234567890123456789.")
+
+
+def unsupported_in_translation(text: str, f: dict) -> set[str]:
+    """Numbers in a translation that are not facts. Right-to-left text may move a minus sign, so a number
+    also passes when its absolute value is a fact."""
+    allowed = allowed_numbers(f)
+    allowed |= {a.lstrip("-") for a in allowed}
+    return {n for n in numbers_in(text.translate(_DIGITS)) if n.lstrip("-") not in allowed}
+
+
+def english_lines(report: str) -> str:
+    """The template's English half: the first 4 lines."""
+    return "\n".join(report.splitlines()[:4])
+
+
+def translate_urdu(english: str, f: dict, client=None) -> tuple[str | None, str | None]:
+    """(Urdu text, reason it was left out). Amazon Translate en -> ur, then the number check."""
+    try:
+        res = (client or _translate()).translate_text(Text=english, SourceLanguageCode="en", TargetLanguageCode="ur")
+        text = res["TranslatedText"].strip()
+    except Exception as exc:
+        log.exception("translate failed")
+        return None, f"amazon translate: {type(exc).__name__}: {str(exc)[:160]}"
+    bad = unsupported_in_translation(text, f)
+    if bad:
+        log.warning(json.dumps({"msg": "urdu rejected", "unsupported": sorted(bad)}))
+        return None, "urdu text failed the number check"
+    return text, None
+
+
 # ---------- handler ----------
 
 def handler(event: dict, context: object = None) -> dict:
@@ -174,15 +168,18 @@ def handler(event: dict, context: object = None) -> dict:
 
     events = _run_events(table, run_id)
     facts = build_facts({"scenario": json.loads(summary_item.get("scenario", {}).get("S", "{}"))}, policies, events)
-    text, by, why = _generate(facts)
-    out = {"runId": run_id, "source": "sim", "generatedBy": by, "report": text, "facts": facts}
-    if why:
-        out["fallbackReason"] = why
+    text = template_report(facts)
+    urdu, why = translate_urdu(english_lines(text), facts)
+    out = {"runId": run_id, "source": "sim", "generatedBy": "template", "report": text, "facts": facts}
+    if urdu:
+        out["translations"] = {"ur": {"text": urdu, "by": "amazon-translate"}}
+    else:
+        out["translationSkipped"] = why
     body = json.dumps(out, ensure_ascii=False)
-    if by == "bedrock":  # template reports are not cached, so the model is tried again next time
+    if urdu:  # without the Urdu, the next request tries Amazon Translate again
         _ddb().update_item(TableName=table, Key={"PK": {"S": f"RUN#{run_id}"}, "SK": {"S": "SUMMARY"}},
                            UpdateExpression="SET report = :r", ExpressionAttributeValues={":r": {"S": body}})
-    log.info(json.dumps({"msg": "report", "runId": run_id, "generatedBy": by, "fallbackReason": why}))
+    log.info(json.dumps({"msg": "report", "runId": run_id, "urdu": bool(urdu), "translationSkipped": why}))
     return {"statusCode": 200, "headers": HEADERS, "body": body}
 
 
@@ -197,33 +194,3 @@ def _run_events(table: str, run_id: str) -> list[dict]:
         if "LastEvaluatedKey" not in page:
             return out
         kw["ExclusiveStartKey"] = page["LastEvaluatedKey"]
-
-
-def _generate(facts: dict) -> tuple[str, str, str | None]:
-    """Returns (report, generatedBy, fallbackReason). The reason is a short error label, never a secret.
-    Models are tried in order; an error on one (e.g. no access yet) moves on to the next."""
-    errors: list[str] = []
-    started = time.monotonic()
-    for model in MODEL_IDS:
-        if time.monotonic() - started > MODEL_BUDGET_S:
-            errors.append(f"{model}: skipped, time budget used")
-            break
-        try:
-            res = _claude().messages.create(
-                model=model, max_tokens=2000, system=SYSTEM,
-                output_config={"effort": "low"},
-                messages=[{"role": "user", "content": "FACTS:\n" + json.dumps(facts, ensure_ascii=False)}],
-            )
-            if res.stop_reason == "refusal":
-                raise RuntimeError("refusal")
-            text = "".join(b.text for b in res.content if b.type == "text").strip()
-            bad = unsupported_numbers(text, facts)
-            if bad or len(text.splitlines()) != 8:
-                log.warning(json.dumps({"msg": "report rejected", "model": model, "unsupported": sorted(bad)}))
-                errors.append(f"{model}: model text failed the number check")
-                continue
-            return text, "bedrock", ("; ".join(errors) or None)
-        except Exception as exc:
-            log.exception("bedrock report failed for %s", model)
-            errors.append(f"{model}: {type(exc).__name__}: {str(exc)[:160]}")
-    return template_report(facts), "template", "; ".join(errors) or "no model configured"

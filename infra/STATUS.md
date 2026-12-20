@@ -30,7 +30,7 @@ households on it (Telegram). The 3D street is the explainer for judges, not the 
 2. Place data/srinagar-2024-12.json (Open-Meteo) so srinagar-night works; then `pytest -q`
 3. Full rehearsal: phone joins, `{"preset": "demo"}`, warning, turn, video of the phone
 4. AWS shots: follow infra/SHOTS.md (one demo run, read numbers off the screen)
-5. Check the AWS support case (Bedrock report stays labelled template until fixed)
+5. The lineman report is the template plus Urdu from Amazon Translate (Bedrock access for Anthropic models was never granted)
 6. Sun: AWS Builder Center profile, public repo, `main` default branch, YouTube <3 min, list AI tools, submit
 7. Rotate the Telegram bot token LAST (after the video)
 

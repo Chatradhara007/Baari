@@ -39,41 +39,34 @@ def test_number_normalisation():
     assert "100" in allowed_numbers(facts())
 
 
-class _Msg:
-    def __init__(self, text):
-        self.stop_reason, self.content = "end_turn", [type("B", (), {"type": "text", "text": text})()]
+class _Translate:
+    def __init__(self, out=None, exc=None):
+        self.out, self.exc, self.calls = out, exc, []
+
+    def translate_text(self, **kw):
+        self.calls.append(kw)
+        if self.exc:
+            raise self.exc
+        return {"TranslatedText": self.out(kw["Text"])}
 
 
-def _fake_client(behaviour):
-    calls = []
-
-    def create(model, **kw):
-        calls.append(model)
-        return behaviour(model)
-
-    return calls, type("C", (), {"messages": type("M", (), {"create": staticmethod(create)})})()
-
-
-def test_falls_back_to_the_next_model_then_to_the_template(monkeypatch):
+def test_urdu_comes_from_amazon_translate_and_keeps_only_fact_numbers():
     f = facts()
-    good = template_report(f)  # eight lines using only fact numbers
-    monkeypatch.setattr(report, "MODEL_IDS", ["m.one", "m.two"])
+    en = report.english_lines(template_report(f))
+    assert len(en.splitlines()) == 4
+    # A plausible Urdu line set: same numbers, some written in Urdu digits, a minus moved by right-to-left text.
+    urdu_digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+    ok = _Translate(lambda text: text.replace("-3.0", "3.0-").translate(urdu_digits) + " اردو")
+    text, why = report.translate_urdu(en, f, client=ok)
+    assert why is None and text.endswith("اردو")
+    assert ok.calls[0]["SourceLanguageCode"] == "en" and ok.calls[0]["TargetLanguageCode"] == "ur"
 
-    def only_two(model):
-        if model == "m.one":
-            raise RuntimeError("404 model does not exist")
-        return _Msg(good)
+    invented = _Translate(lambda text: text + " 999")
+    assert report.translate_urdu(en, f, client=invented) == (None, "urdu text failed the number check")
 
-    calls, client = _fake_client(only_two)
-    monkeypatch.setattr(report, "_claude", lambda: client)
-    text, by, why = report._generate(f)
-    assert (by, calls) == ("bedrock", ["m.one", "m.two"]) and text == good
-    assert "m.one" in why and "404" in why
-
-    calls, client = _fake_client(lambda m: (_ for _ in ()).throw(RuntimeError("nope")))
-    monkeypatch.setattr(report, "_claude", lambda: client)
-    text, by, why = report._generate(f)
-    assert by == "template" and calls == ["m.one", "m.two"] and "m.two" in why
+    down = _Translate(exc=RuntimeError("throttled"))
+    text, why = report.translate_urdu(en, f, client=down)
+    assert text is None and "RuntimeError" in why
 
 
 def test_template_never_prints_none_when_a_world_is_missing():

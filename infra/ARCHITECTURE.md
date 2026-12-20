@@ -31,7 +31,7 @@ After a winter cut, every heater switches on at once (cold-load pickup) and the 
 | DynamoDB | single table: runs, per-policy metrics, events (7-day TTL), real Telegram homes, study summaries |
 | S3 | one JSON per seed of the 1,000-seed study |
 | Amazon Polly | Hindi voice (Kajal) for decisions sent to real phones |
-| Amazon Bedrock | writes the 8-line English and Hindi lineman report from the run's facts; every number in the model text is checked against those facts, otherwise a deterministic template is served. **On the submission account Bedrock access for Anthropic models was blocked, so the report is the template and says so (`generatedBy: "template"`).** |
+| Amazon Translate | turns the lineman report's English lines into Urdu, the official language of J&K, after each live run. Every number in the Urdu is checked against the run's facts; if one doesn't match, the Urdu is left out (`translationSkipped`). The English and Hindi lines are a deterministic template. (Claude on Amazon Bedrock was the first plan; Anthropic model access was never granted on the submission account.) |
 | CloudWatch | dashboard and alarms (tick latency, Lambda errors, what-if latency) |
 | SSM Parameter Store | Telegram token and webhook secret (SecureString) |
 | GitHub Actions + OIDC | `deploy.yml` builds and deploys with SAM on every push to `main` that changes backend code |
