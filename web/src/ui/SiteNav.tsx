@@ -51,8 +51,6 @@ export function SiteNav({ active, overlay = false }: { active: Section | null; o
           </a>
         ))}
       </nav>
-      <span style={{ flex: 1 }} />
-      <span className="hide-sm" style={{ fontSize: 12, color: C.muted }}>All results simulated</span>
     </header>
   );
 }
