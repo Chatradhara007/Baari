@@ -31,7 +31,6 @@ That is not a guess. In December 2024 the head of distribution at KPDCL, Kashmir
 | Amazon DynamoDB | Runs, events, study results and the homes that joined (KMS encrypted) |
 | Amazon S3 | Per-evening study results; the website (CloudFront HTTPS is in the template behind `EnableCdn`, waiting on AWS account verification) |
 | Amazon Polly | The Hindi voice note on every turn message |
-| Amazon Translate | The lineman's end-of-evening report in Urdu, J&K's official language, numbers checked against the run |
 | Amazon Cognito | Guest, subscribe-only access to the live MQTT topics |
 | AWS Systems Manager, CloudWatch | The bot token as a SecureString; latency dashboards and alarms |
 
