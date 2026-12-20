@@ -275,8 +275,12 @@ response adds `execution` (Step Functions status, last state entered, last failu
 _Team note 17 Dec: added `failed`, `failure`, `execution`; additive only._
 
 ### `GET /runs/{runId}/report`
-After a live run finishes: `{"runId", "source": "sim", "generatedBy": "bedrock" | "template", "report": "8 lines: 4 English then 4 Hindi", "facts": {...}}`.
-Every number in `report` appears in `facts`; if Claude's text had any other number, the template report is served instead.
+After a live run finishes: `{"runId", "source": "sim", "generatedBy": "template", "report": "8 lines: 4 English then 4 Hindi", "facts": {...},
+"translations": {"ur": {"text": "4 lines in Urdu", "by": "amazon-translate"}}}`.
+Every number in `report` and in each translation appears in `facts`. If the Urdu fails that check or Amazon Translate is
+unavailable, `translations` is absent and `translationSkipped` says why.
+_Team note, 20 Dec 2026 (additive): `translations` and `translationSkipped` added; `generatedBy` is now always `"template"`
+because Bedrock access for Anthropic models was not granted on the submission account, so the Claude path was removed._
 
 ### `GET /evidence`
 `table` blends every evening of the study. `byAdoption` splits the same evenings by adoption level

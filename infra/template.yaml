@@ -533,27 +533,24 @@ Resources:
             AwsIotSqlVersion: "2016-03-23"
             Sql: "SELECT *, topic(3) AS dtId FROM 'baari/dt/+/event' WHERE source = 'real' AND world = 'baari'"
 
-  # ---------- Lineman report (Claude in Amazon Bedrock) ----------
+  # ---------- Lineman report (template + Amazon Translate to Urdu) ----------
   ReportFunction:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub baari-report-${Stage}
-      Description: GET /runs/{runId}/report - 4-line English + Hindi lineman report, numbers checked against facts
+      Description: GET /runs/{runId}/report - lineman report in English, Hindi and Urdu (Amazon Translate), numbers checked
       CodeUri: ../lambdas/report/
       Handler: report.handler
       Layers: []
       Timeout: 29
       Environment:
         Variables:
-          BEDROCK_REGION: !Ref AWS::Region
+          TRANSLATE_REGION: !Ref AWS::Region
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - Statement:
-            - Effect: Allow  # Converse through cross-Region inference profiles (global.*, in.*)
-              Action: [bedrock:InvokeModel, bedrock:GetInferenceProfile]
-              Resource: "*"
-            - Effect: Allow  # first call to an Anthropic model enables it through AWS Marketplace
-              Action: [aws-marketplace:ViewSubscriptions, aws-marketplace:Subscribe]
+            - Effect: Allow  # Urdu lines of the report
+              Action: translate:TranslateText
               Resource: "*"
       Events:
         Get:
