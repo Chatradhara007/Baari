@@ -148,8 +148,7 @@ export function Lab() {
     <div style={page}>
       <h1 style={{ margin: 0, font: `700 30px/1.15 ${FONT.display}`, color: C.ink, letterSpacing: -0.3 }}>Try it yourself</h1>
       <p style={{ ...muted, margin: "6px 0 18px", maxWidth: 760, fontSize: 14 }}>
-        One street, two evenings side by side. Cut the power, bring it back, and see what happens with and without Baari. Halfway
-        through, unplug Baari's pole unit and watch the homes carry on alone.
+        Cut the power and compare the same street with and without Baari.
       </p>
 
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 14, alignItems: "start" }}>
@@ -294,7 +293,7 @@ function Controls(props: {
       <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 14 }}>
         <div style={{ fontWeight: 600, color: C.ink, marginBottom: 4 }}>Pole unit (Baari street)</div>
         <div style={{ ...muted, fontSize: 12, marginBottom: 8 }}>
-          It meters the transformer and hands out turns. Unplug it and every plug falls back to its own voltage.
+          It hands out the turns. Unplug it and each plug falls back to its own voltage.
         </div>
         {p.poleSilent ? (
           <button data-testid="lab-plug" style={{ ...smallBtn, width: "100%", borderColor: GOOD }} onClick={p.onPlugBack} disabled={!running || p.loading}>
@@ -556,7 +555,7 @@ function LoadChart({ data, t, phase, offlineAt, backAt }: { data: LabResponse | 
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
         <b style={{ color: C.ink }}>Transformer load, % of rating</b>
         <span style={{ ...muted, fontSize: 12 }}>
-          Dashed blue: Baari with no pole unit at all, on the same evening, for comparison. The trip rule is 150% for 2 minutes.
+          Dashed blue: Baari with no pole unit. Trips at 150% for 2 min.
         </span>
       </div>
       <div style={{ height: 220, marginTop: 6 }}>
@@ -690,7 +689,7 @@ function EventLog({ data, minute, phase }: { data: LabResponse | null; minute: n
   return (
     <section style={card}>
       <b style={{ color: C.ink }}>Event log</b>
-      <div style={{ ...muted, fontSize: 12, marginBottom: 8 }}>The engine's own events: the pole unit's grants and releases, the plugs' back-offs, and every trip.</div>
+      <div style={{ ...muted, fontSize: 12, marginBottom: 8 }}>Every turn, back-off and trip.</div>
       <div data-testid="lab-events" style={{ maxHeight: 300, overflowY: "auto", font: `12px/1.6 ${FONT.mono}` }}>
         {rows.length === 0 && <div style={muted}>{live ? "Nothing yet." : "Events appear once the power is back."}</div>}
         {rows.slice(0, 200).map((e, i) => (

@@ -73,8 +73,7 @@ export function Household() {
           <div style={{ color: C.accent, font: `500 12px/1 ${FONT.mono}`, letterSpacing: 1.4, textTransform: "uppercase" }}>For homes</div>
           <h1 style={{ font: `700 38px/1.1 ${FONT.display}`, color: C.ink, margin: "14px 0 12px", letterSpacing: -0.6 }}>What a family sees on their phone</h1>
           <p style={{ margin: 0, fontSize: 16, color: C.muted, maxWidth: 520 }}>
-            The Baari plug behind the heater does the switching. Nobody has to press anything. The phone just says what is happening: when power is back,
-            your place in line, when your heater is on and why it switched off. The Telegram bot sends the same updates, in English and Hindi.
+            The plug behind the heater does the switching. The phone only says what is happening: your place in line, and when your heater is on.
           </p>
 
           {error && (
@@ -127,16 +126,14 @@ export function Household() {
               <div style={{ background: C.cardHi, border: `1px solid ${C.border}`, borderRadius: 12, padding: "12px 14px", maxWidth: 520 }}>
                 <div style={{ fontWeight: 600, color: C.ink }}>No smart plug? Telegram works too.</div>
                 <div style={{ fontSize: 13.5, color: C.muted, marginTop: 4 }}>
-                  The bot sends each family their turn in English and Hindi, with a Hindi voice note read by Amazon Polly. The "Telegram bot" tab shows
-                  the messages this home would get tonight. To try the real bot, open{" "}
+                  The same turns arrive in English and Hindi. To try it, open{" "}
                   <a href="https://t.me/WinterBaariBot" target="_blank" rel="noreferrer" style={{ color: C.link }}>@WinterBaariBot</a> and send{" "}
-                  <code style={{ font: `500 12.5px ${FONT.mono}` }}>/join DT-07</code>. Your phone then plays a real home in a live simulated evening.
+                  <code style={{ font: `500 12.5px ${FONT.mono}` }}>/join DT-07</code>.
                 </div>
               </div>
               <p style={{ margin: 0, fontSize: 12.5, color: C.faint, maxWidth: 520 }}>
                 Simulated street: {REQUEST.homes} homes on a {REQUEST.ratedKva} kVA transformer, {REQUEST.tempC} °C outside, power back after a {REQUEST.cutHours} h
-                cut. A tripped transformer is switched back on after {REQUEST.recloseAfterMin} min. Room temperatures are the ones the plug reported at its last turn
-                change. Change the street in <a href="#lab" style={{ color: C.link }}>Try it</a>.
+                cut. Change it in <a href="#lab" style={{ color: C.link }}>Try it</a>.
               </p>
             </div>
           )}

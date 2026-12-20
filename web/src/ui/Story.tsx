@@ -71,7 +71,7 @@ const STEPS: Step[] = [
     from: -1,
     to: () => -0.02,
     speed: 10,
-    body: () => <>The supply goes off for hours (shortened here). Every home cools down; families light the wood bukhari.</>,
+    body: () => <>The supply goes off for hours (shortened here). Every home cools down.</>,
   },
   {
     title: "Power returns: what happens today",
@@ -104,8 +104,8 @@ const STEPS: Step[] = [
     speed: 60,
     body: (f) => (
       <>
-        Same street, same cold. Homes switch on <b style={{ color: C.good }}>in turns, coldest first</b>; each gets a phone
-        message when its turn starts. Blue windows are waiting. Highest load in this run: {fmt(f.baariPeak)}%.
+        Same street, same cold. Homes switch on <b style={{ color: C.good }}>in turns, coldest first</b>. Blue windows are
+        waiting. Highest load: {fmt(f.baariPeak)}%.
       </>
     ),
   },
@@ -134,12 +134,20 @@ const STEPS: Step[] = [
           </b>
           .
         </div>
-        {f.evidence?.headline && (
-          <>
-            <div style={{ marginTop: 6 }}>{f.evidence.headline.line}</div>
-            <div style={{ ...muted, marginTop: 4 }}>Honest limits: {f.evidence.headline.caveat}</div>
-          </>
-        )}
+        {f.evidence?.headline && (() => {
+          const h = f.evidence.headline;
+          return (
+            <>
+              <div style={{ marginTop: 6 }}>
+                Across {h.evenings} simulated evenings ({h.adoptionPct}% of homes on Baari), trips fell from{" "}
+                {fmt(h.tripRatePct.uncontrolled ?? 0, 1)}% to {fmt(h.tripRatePct.baari ?? 0, 1)}%.
+              </div>
+              <div style={{ ...muted, marginTop: 4 }}>
+                The cost: the transformer runs above its rating for longer, and some waiting homes get no heat. See Evidence.
+              </div>
+            </>
+          );
+        })()}
       </>
     ),
   },
