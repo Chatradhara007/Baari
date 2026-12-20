@@ -152,7 +152,7 @@ export function Lab() {
         through, unplug Baari's pole unit and watch the homes carry on alone.
       </p>
 
-      <div style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 14, alignItems: "start" }}>
+      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 14, alignItems: "start" }}>
         <Controls
           street={street}
           setStreet={change(setStreet)}
@@ -194,13 +194,13 @@ export function Lab() {
             </div>
           )}
           <Clock phase={phase} t={t} horizon={horizon} cutHours={cutHours} loading={loading} data={data} offlineAt={offlineAt} backAt={backAt} />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+          <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
             {(["uncontrolled", "baari"] as const).map((p) => (
               <StreetPanel key={p} policy={p} run={data?.policies[p] ?? null} phase={phase} minute={minute} poleSilent={p === "baari" && poleSilent} homes={STREETS[street].homes} />
             ))}
           </div>
           <LoadChart data={data} t={t} phase={phase} offlineAt={offlineAt} backAt={backAt} />
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 1fr)", gap: 14 }}>
+          <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 1fr)", gap: 14 }}>
             <Results data={data} phase={phase} />
             <EventLog data={data} minute={minute} phase={phase} />
           </div>

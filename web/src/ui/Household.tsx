@@ -68,7 +68,7 @@ export function Household() {
   return (
     <div style={{ height: "100%", overflowY: "auto", background: C.bg }}>
       <SiteNav active="homes" />
-      <main style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 24px 64px", display: "grid", gridTemplateColumns: "minmax(300px, 1fr) 400px", gap: 48, color: C.body, font: `14px/1.6 ${FONT.text}` }}>
+      <main className="stack-sm" style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 24px 64px", display: "grid", gridTemplateColumns: "minmax(300px, 1fr) 400px", gap: 48, color: C.body, font: `14px/1.6 ${FONT.text}` }}>
         <section>
           <div style={{ color: C.accent, font: `500 12px/1 ${FONT.mono}`, letterSpacing: 1.4, textTransform: "uppercase" }}>For homes</div>
           <h1 style={{ font: `700 38px/1.1 ${FONT.display}`, color: C.ink, margin: "14px 0 12px", letterSpacing: -0.6 }}>What a family sees on their phone</h1>
@@ -376,7 +376,7 @@ function word(e: LabEvent): string | null {
 
 function Phone({ children }: { children: ReactNode }) {
   return (
-    <div style={{ width: 380, height: 780, borderRadius: 52, background: C.ink, padding: 12, boxSizing: "border-box", boxShadow: "0 30px 60px -20px rgba(27,36,51,0.45)" }}>
+    <div style={{ width: 380, maxWidth: "100%", height: 780, borderRadius: 52, background: C.ink, padding: 12, boxSizing: "border-box", boxShadow: "0 30px 60px -20px rgba(27,36,51,0.45)" }}>
       <div style={{ width: "100%", height: "100%", borderRadius: 42, background: C.card, overflow: "hidden", display: "flex", flexDirection: "column" }}>
         <div style={{ height: 34, display: "flex", justifyContent: "center", alignItems: "center", flex: "none" }}>
           <div style={{ width: 110, height: 24, borderRadius: 12, background: C.ink }} />

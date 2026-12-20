@@ -48,7 +48,13 @@ Baari gives the homes on one transformer turns, **coldest home first**, and keep
 - Homes get their turn on a phone through a Telegram bot, with a Hindi voice note. No medical or personal data is collected.
 
 ## Does it work? (simulated)
-From the 1,000-seed Monte Carlo study `mc-2026-12-19`, read from `GET /evidence` on 19 Dec 2026. Rerun the study and these numbers change with it.
+**One real night first.** Srinagar's coldest December 2024 evening was 13 Dec: -6.1 °C average from 6 to 10 PM (Open-Meteo observed readings, `data/srinagar-2024-12.json`). Replaying that night on a simulated street of 80 homes and a 100 kVA transformer, after a 3 h cut (`POST /restore-check` with `scenario: "srinagar-night"`, read 20 Dec 2026):
+
+> All at once: load reaches 157.8% and the transformer trips at minute 2; 80 homes go dark again (9440 home-minutes without power). With Baari: peak 92.4%, no trip, 105.8 kWh of heat delivered vs 3.9; longest wait 40 min.
+
+The weather is observed; the street, the homes and the cut length are simulated, and the response says so (`provenance`).
+
+**Then 1,000 simulated evenings.** From the Monte Carlo study `mc-2026-12-19`, read from `GET /evidence` on 19 Dec 2026. Rerun the study and these numbers change with it.
 
 > Across 240 simulated winter evenings with 30% of homes following Baari, the transformer tripped in 72.1% of evenings when everyone switched on at once and in 1.2% with Baari.
 
@@ -60,6 +66,7 @@ From the 1,000-seed Monte Carlo study `mc-2026-12-19`, read from `GET /evidence`
 - In the study, a tripped transformer stays off for the rest of the 2-hour window. The 3D street instead recloses after 20 minutes (an assumption) to show it tripping again.
 - Round robin is open loop, so at 30% adoption it trips like everyone at once.
 - At 30% adoption, Baari avoids the trip mostly by keeping its followers off: it doesn't create capacity.
+- At 60% adoption, round robin delivers more heat than Baari (161.6 vs 113.9 kWh per evening), but it runs the transformer above its rating for 114.9 minutes of the 120, against Baari's 16.6. Round robin never reads the meter. Baari keeps the load inside the rating it measures and gives up some heat to do it.
 
 We show the cost on purpose. Baari runs the transformer warm instead of letting it trip. At partial adoption, the homes that ignore their turns take the headroom, and some homes that wait their turn go without heat. The dashboard puts trips, minutes above rating and homes left without heat side by side, so no policy can look good on one number alone.
 

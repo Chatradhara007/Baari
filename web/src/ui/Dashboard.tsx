@@ -518,7 +518,32 @@ function ByAdoption({ ev }: { ev: EvidenceData }) {
         Read the three together: a policy that trips less can still run above rating for longer, or leave homes cold. At 0% Baari
         is the same as everyone at once.
       </div>
+      <RoundRobinNote ev={ev} />
     </Section>
+  );
+}
+
+/** The trade-off a careful reader would otherwise find alone: at partial adoption round robin can heat more homes than
+ *  Baari, but only by running the transformer above its rating for most of the evening. Numbers come from the study. */
+function RoundRobinNote({ ev }: { ev: EvidenceData }) {
+  const level = ["60", "100"].find((l) => ev.byAdoption[l]?.table.roundrobin && ev.byAdoption[l]?.table.baari);
+  if (!level) return null;
+  const t = ev.byAdoption[level].table;
+  const val = (w: World, k: string) => t[w]?.[k]?.mean;
+  const rrHeat = val("roundrobin", "heatDeliveredKwh");
+  const bHeat = val("baari", "heatDeliveredKwh");
+  const rrOver = val("roundrobin", "overloadMin100");
+  const bOver = val("baari", "overloadMin100");
+  if ([rrHeat, bHeat, rrOver, bOver].some((x) => x == null)) return null;
+  const more = (rrHeat as number) > (bHeat as number);
+  return (
+    <div style={{ ...card, marginTop: 12 }} data-testid="roundrobin-note">
+      <b style={{ color: C.ink }}>Round robin vs Baari at {level}% adoption.</b>{" "}
+      {more ? "Round robin delivers more heat" : "Baari delivers more heat"} ({(rrHeat as number).toFixed(0)} vs {(bHeat as number).toFixed(0)} kWh
+      per evening), but round robin runs the transformer above its rating for {(rrOver as number).toFixed(0)} minutes against
+      Baari's {(bOver as number).toFixed(0)}. Round robin never reads the meter, so it can't tell when it's overloading. Baari keeps the
+      load inside the rating it measures, and gives up some heat to do that.
+    </div>
   );
 }
 

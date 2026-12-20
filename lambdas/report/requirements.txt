@@ -1,1 +1,1 @@
-anthropic[bedrock]>=1.0
+# boto3 (bedrock-runtime Converse) comes with the Lambda Python runtime.
