@@ -17,7 +17,11 @@ interface Pose {
   target: Vector3;
   up: Vector3;
   fog: number;
+  /** Vertical field of view in degrees; DEFAULT_FOV when left out. */
+  fov?: number;
 }
+
+export const DEFAULT_FOV = 45;
 
 const UP = new Vector3(0, 1, 0);
 /** Fog density for the street-centred fog in Street.tsx (depth there is metres outside the street, plus a little camera distance). */
@@ -27,8 +31,9 @@ const EYE_Y = 1.7;
 const WALK = { minX: -4, maxX: 64, halfZ: 2.4, speed: 4, turn: 1.6 };
 
 export const POSES: Record<Exclude<View, "free">, Pose> = {
-  // High over the south row: the north row's windows, every chimney, the wires and the TX in one frame.
-  hero: { position: new Vector3(30, 46, -22), target: new Vector3(30, 0, 5), up: UP, fog: FOG_DENSITY },
+  // High over the south row: the north row's windows, every chimney, the wires and the TX in one frame. Far back
+  // with a long lens (32°), so the near roofs aren't stretched and the whole street fits.
+  hero: { position: new Vector3(30, 62, -31.5), target: new Vector3(30, 0, 5), up: UP, fog: FOG_DENSITY, fov: 32 },
   // Straight down on the lane; screen-up is -z so x runs left to right (south row on top).
   aerial: { position: new Vector3(30, 58, 0), target: new Vector3(30, 0, 0), up: new Vector3(0, 0, -1), fog: 0.05 },
   tx: { position: new Vector3(15.5, 6.5, 2.4), target: new Vector3(TX_POS.x, 5.6, TX_POS.z), up: UP, fog: FOG_DENSITY },
@@ -74,7 +79,7 @@ export function CameraRig() {
     setOrbiting(false);
     setWalking(false);
     if (view === "free") {
-      const from: Pose = { position: camera.position.clone(), target: target.clone(), up: camera.up.clone(), fog: (scene.fog as FogExp2).density };
+      const from: Pose = { position: camera.position.clone(), target: target.clone(), up: camera.up.clone(), fog: (scene.fog as FogExp2).density, fov: camera.fov };
       tween.current = { from, to: orbitStart(freeFrom.current), t: 0 };
       return;
     }
@@ -87,7 +92,7 @@ export function CameraRig() {
       apply(to, 1, to);
       return;
     }
-    const from: Pose = { position: camera.position.clone(), target: target.clone(), up: camera.up.clone(), fog: (scene.fog as FogExp2).density };
+    const from: Pose = { position: camera.position.clone(), target: target.clone(), up: camera.up.clone(), fog: (scene.fog as FogExp2).density, fov: camera.fov };
     tween.current = { from, to, t: 0 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, seq]);
@@ -100,6 +105,11 @@ export function CameraRig() {
     if (camera.up.lengthSq() < 1e-6) camera.up.copy(b.up);
     camera.lookAt(target);
     if (scene.fog instanceof FogExp2) scene.fog.density = MathUtils.lerp(a.fog, b.fog, k);
+    const fov = MathUtils.lerp(a.fov ?? DEFAULT_FOV, b.fov ?? DEFAULT_FOV, k);
+    if (Math.abs(camera.fov - fov) > 1e-3) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
   }
 
   useFrame((_, dt) => {

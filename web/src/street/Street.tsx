@@ -42,7 +42,7 @@ ShaderChunk.fog_vertex = /* glsl */ `
 `;
 
 /** Hero view: elevated three-quarter view down the lane (see CameraRig for all presets). */
-export const HERO_CAMERA = { position: POSES.hero.position, target: POSES.hero.target, fov: 45 } as const;
+export const HERO_CAMERA = { position: POSES.hero.position, target: POSES.hero.target, fov: POSES.hero.fov ?? 45 } as const;
 
 function Ground() {
   return (
