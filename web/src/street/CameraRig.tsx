@@ -9,6 +9,7 @@ import { OrbitControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FogExp2, MathUtils, Spherical, Vector3, type PerspectiveCamera } from "three";
+import { useTelemetry } from "../data/store";
 import { useUi, type View } from "../ui/uiStore";
 import { TX_POS } from "./Infra";
 
@@ -74,7 +75,9 @@ export function CameraRig() {
   const scene = useThree((s) => s.scene);
   const view = useUi((s) => s.view);
   const seq = useUi((s) => s.viewSeq);
-  const landing = useUi((s) => s.story && s.intro);
+  const intro = useUi((s) => s.story && s.intro);
+  const replaying = useTelemetry((s) => s.mode) === "replay";
+  const landing = intro && replaying;
   const size = useThree((s) => s.size);
   const target = useMemo(() => new Vector3(), []);
   const tmpDrift = useMemo(() => new Vector3(), []);

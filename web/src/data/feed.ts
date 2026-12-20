@@ -1,6 +1,7 @@
 /**
  * Where the street's frames come from. On load: GET /config, connect to IoT Core, subscribe to
- * this DT's telemetry and events. The first frame switches the store to live. If no frame
+ * this DT's telemetry and events. Once this page has started a run with Go live, the first frame
+ * switches the store to live (other visitors' runs are ignored). If no frame
  * arrives within 3 s (or /config or the connection fails), the street plays the street12
  * replay and shows a "Replay" badge; a later live frame still switches it to live.
  * "Go live" posts /live/start with the street12 overrides and watches the run's status.
@@ -89,13 +90,16 @@ export function startFeed({ forceReplay, replay }: FeedOptions): () => void {
       if (stopped) return;
       const c = await connectLive(cfg, {
         onTelemetry: (msg) => {
-          if (stopped || !useTelemetry.getState().ingestFrame(msg)) return;
+          // Only a run this page started takes over the street. Another visitor's run must not
+          // skip this visitor's landing and story.
+          if (stopped || !useFeed.getState().runId) return;
+          if (!useTelemetry.getState().ingestFrame(msg)) return;
           if (useFeed.getState().mode !== "live") {
             clearTimeout(timer);
             useFeed.setState({ mode: "live", reason: null });
           }
         },
-        onEvent: (msg) => void (stopped || useTelemetry.getState().ingestEvent(msg)),
+        onEvent: (msg) => void (stopped || !useFeed.getState().runId || useTelemetry.getState().ingestEvent(msg)),
         onStatus: (s) => {
           if (s.runId === useFeed.getState().runId) useFeed.setState({ run: s });
         },
