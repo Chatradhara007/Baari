@@ -134,6 +134,44 @@ function drawWood(ctx: CanvasRenderingContext2D, rand: Rand) {
   }
 }
 
+/**
+ * Snow caps share the paint slot. On near-white vertices only, a world-space value noise gives
+ * the snow soft drifts, a faint blue in the hollows and a few glints, so caps stop reading as
+ * flat white boxes. Other paint colours are untouched.
+ */
+function withSnowGrain(m: MeshStandardMaterial): MeshStandardMaterial {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vSnowW;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvSnowW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+varying vec3 vSnowW;
+float snowHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float snowNoise(vec3 p) {
+  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(snowHash(i), snowHash(i + vec3(1,0,0)), f.x), mix(snowHash(i + vec3(0,1,0)), snowHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(snowHash(i + vec3(0,0,1)), snowHash(i + vec3(1,0,1)), f.x), mix(snowHash(i + vec3(0,1,1)), snowHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+float snowMask = smoothstep(0.7, 0.8, min(min(vColor.r, vColor.g), vColor.b));
+if (snowMask > 0.0) {
+  float n = 0.55 * snowNoise(vSnowW * 0.6) + 0.3 * snowNoise(vSnowW * 2.1) + 0.15 * snowNoise(vSnowW * 7.0);
+  vec3 drift = mix(vec3(0.80, 0.86, 0.95), vec3(1.0), smoothstep(0.25, 0.75, n));
+  float glint = step(0.985, snowHash(floor(vSnowW * 40.0))) * 0.35;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * drift + glint, snowMask);
+}`,
+      );
+  };
+  m.customProgramCacheKey = () => "snow-grain";
+  return m;
+}
+
 export type KitMaterials = Record<Slot, Material> & { glass: Material };
 
 /** Creates the shared materials. Call once per street; dispose with disposeKitMaterials. */
@@ -145,7 +183,7 @@ export function createKitMaterials(seed: number): KitMaterials {
     brick: std({ map: canvas(drawBrick, seed + 2), roughness: 0.9 }),
     wood: std({ map: canvas(drawWood, seed + 3), roughness: 0.8 }),
     tin: std({ map: canvas(drawTin, seed + 4), roughness: 0.55, metalness: 0.45 }),
-    paint: std({ roughness: 0.85 }),
+    paint: withSnowGrain(std({ roughness: 0.85 })),
     // Glass is the one live material: unlit, colour per instance (HDR values > 1 feed bloom).
     glass: new MeshBasicMaterial({ color: "#ffffff" }),
   };

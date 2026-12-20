@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
-import { ACESFilmicToneMapping, DirectionalLight, FogExp2, SRGBColorSpace, ShaderChunk } from "three";
+import { ACESFilmicToneMapping, CanvasTexture, DirectionalLight, FogExp2, SRGBColorSpace, ShaderChunk } from "three";
 import { useWorldFrame } from "../data/store";
 import { CameraRig, FOG_DENSITY, POSES } from "./CameraRig";
 import { Capture } from "./Capture";
@@ -12,10 +12,10 @@ import { Live } from "./Live";
 import { Smoke } from "./Smoke";
 import { Snow } from "./Snow";
 import { Surroundings } from "./Surroundings";
-import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { createKitMaterials, disposeKitMaterials } from "./kit/materials";
-import { STREET_SEED } from "./rng";
+import { createRng, STREET_SEED } from "./rng";
 import type { World } from "../data/telemetry";
 
 /** Units are metres. Lane runs along X from 0 to 60, Z is across the lane, Y is up (docs plan). */
@@ -23,7 +23,7 @@ export const LANE_LENGTH = 60;
 export const LANE_WIDTH = 6;
 
 /** Snowy dusk haze: light enough to sit on the paper pages, dark enough for lit windows to read. */
-export const FOG_COLOR = "#9AA7B5";
+export const FOG_COLOR = "#7A8DA8";
 export { FOG_DENSITY };
 
 /**
@@ -44,7 +44,49 @@ ShaderChunk.fog_vertex = /* glsl */ `
 /** Hero view: elevated three-quarter view down the lane (see CameraRig for all presets). */
 export const HERO_CAMERA = { position: POSES.hero.position, target: POSES.hero.target, fov: POSES.hero.fov ?? 45 } as const;
 
+/** Trodden snow on the lane: two slushy tyre ruts, a footpath of prints, noise. 512 px, seeded. */
+function laneTexture(): CanvasTexture {
+  const W = 1024, H = 128; // 60 m x 6 m, so about 17 px per metre along and 21 across
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext("2d")!;
+  const rand = createRng(STREET_SEED + 11);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = `rgba(70,80,95,${0.02 + rand() * 0.05})`;
+    ctx.beginPath();
+    ctx.arc(rand() * W, rand() * H, 1 + rand() * 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Tyre ruts: wavering darker bands with grey slush at their centre.
+  for (const zc of [0.36, 0.64]) {
+    for (let pass = 0; pass < 3; pass++) {
+      ctx.strokeStyle = `rgba(80,88,100,${pass === 0 ? 0.22 : 0.12})`;
+      ctx.lineWidth = pass === 0 ? 7 : 12 + pass * 4;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 16) ctx.lineTo(x, zc * H + Math.sin(x / 90 + zc * 9) * 3 + (rand() - 0.5) * 1.5);
+      ctx.stroke();
+    }
+  }
+  // Footprints along one side.
+  for (let x = 6; x < W; x += 9 + rand() * 4) {
+    const y = H * 0.17 + ((x / 9) % 2 ? 3 : -3) + (rand() - 0.5) * 3;
+    ctx.fillStyle = `rgba(80,90,105,${0.12 + rand() * 0.1})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
 function Ground() {
+  const map = useMemo(laneTexture, []);
+  useEffect(() => () => map.dispose(), [map]);
   return (
     <mesh
       name="ground"
@@ -53,7 +95,7 @@ function Ground() {
       receiveShadow
     >
       <planeGeometry args={[LANE_LENGTH, LANE_WIDTH]} />
-      <meshStandardMaterial color="#C9D3DC" roughness={0.95} />
+      <meshStandardMaterial map={map} color="#D3DCE5" roughness={0.9} />
     </mesh>
   );
 }
@@ -62,12 +104,12 @@ function Ground() {
 function Moon() {
   const scene = useThree((st) => st.scene);
   const light = useMemo(() => {
-    const l = new DirectionalLight("#DCE4EE", 0.9); // low dusk light
-    l.position.set(40, 30, -20);
+    const l = new DirectionalLight("#CBD8EC", 0.85); // cool blue-hour key
+    l.position.set(8, 16, -36); // low across the lane: one roof plane lit, long shadows over the snow
     l.target.position.set(30, 0, 0);
     l.castShadow = true;
     l.shadow.mapSize.set(2048, 2048);
-    Object.assign(l.shadow.camera, { left: -38, right: 38, top: 22, bottom: -22, near: 1, far: 120 });
+    Object.assign(l.shadow.camera, { left: -42, right: 42, top: 26, bottom: -26, near: 1, far: 140 });
     l.shadow.camera.updateProjectionMatrix();
     l.shadow.bias = -0.0005;
     l.shadow.normalBias = 0.02;
@@ -78,6 +120,11 @@ function Moon() {
     return () => void scene.remove(light.target);
   }, [scene, light]);
   return <primitive object={light} />;
+}
+
+/** Warm afterglow from the far end of the valley: a low rim light, no shadows, so roof edges catch it. */
+function Afterglow() {
+  return <directionalLight color="#FFB08A" intensity={0.45} position={[-30, 8, 25]} />;
 }
 
 /** Houses, poles, transformer and wires, sharing one set of kit materials. */
@@ -133,8 +180,10 @@ function BudgetProbe() {
 function Post() {
   return (
     <EffectComposer multisampling={4}>
-      <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.2} intensity={0.9} radius={0.7} />
-      <Vignette offset={0.35} darkness={0.25} />
+      <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.25} intensity={1.15} radius={0.75} />
+      <BrightnessContrast brightness={0} contrast={0.1} />
+      <HueSaturation saturation={0.12} />
+      <Vignette offset={0.3} darkness={0.4} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
   );
@@ -183,7 +232,8 @@ export function Street({ world = "baari" }: { world?: World }) {
       }}
     >
       <CameraRig />
-      <hemisphereLight args={["#C3D0DE", "#6B655C", 1.15]} />
+      <hemisphereLight args={["#AFC2DC", "#57524C", 1.0]} />
+      <Afterglow />
       {/* Debug only: `?bright` adds fill light to inspect models. */}
       {new URLSearchParams(location.search).has("bright") && <ambientLight intensity={2.5} />}
       <Moon />

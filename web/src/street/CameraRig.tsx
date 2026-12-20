@@ -41,6 +41,14 @@ export const POSES: Record<Exclude<View, "free">, Pose> = {
   walk: { position: new Vector3(3, EYE_Y, 0), target: new Vector3(13, EYE_Y, 0), up: UP, fog: FOG_DENSITY },
 };
 
+/**
+ * Landing window: standing on a roof at the west end, looking down the lane to the mountains, the
+ * sodium lamps and the transformer in one frame. The camera drifts slowly around it while the
+ * landing shows, and eases to the story's pose once the story starts.
+ */
+export const LANDING: Pose = { position: new Vector3(-10, 13, -3.5), target: new Vector3(28, 2, 0.5), up: UP, fog: FOG_DENSITY, fov: 55 };
+const REDUCED_MOTION = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /** Free look orbits this point: the middle of the lane, a little above it. */
 const ORBIT_CENTRE = new Vector3(30, 3, 0);
 /** Free look limits: a drone over the roofs, never down among the neighbourhood's houses. */
@@ -66,7 +74,10 @@ export function CameraRig() {
   const scene = useThree((s) => s.scene);
   const view = useUi((s) => s.view);
   const seq = useUi((s) => s.viewSeq);
+  const landing = useUi((s) => s.story && s.intro);
+  const size = useThree((s) => s.size);
   const target = useMemo(() => new Vector3(), []);
+  const tmpDrift = useMemo(() => new Vector3(), []);
   const tween = useRef<{ from: Pose; to: Pose; t: number } | null>(null);
   const first = useRef(true);
   // The pose Free look starts from.
@@ -83,10 +94,10 @@ export function CameraRig() {
       tween.current = { from, to: orbitStart(freeFrom.current), t: 0 };
       return;
     }
-    const to = (first.current && urlPose()) || POSES[view];
+    const to = landing ? LANDING : (first.current && urlPose()) || POSES[view];
     // Free look orbits the street from the hero view (or the ?cam view), never from the
     // top-down or the close-up pose, whose orbits would pass through houses.
-    freeFrom.current = view === "hero" ? to : POSES.hero;
+    freeFrom.current = view === "hero" && !landing ? to : POSES.hero;
     if (first.current) {
       first.current = false;
       apply(to, 1, to);
@@ -95,7 +106,7 @@ export function CameraRig() {
     const from: Pose = { position: camera.position.clone(), target: target.clone(), up: camera.up.clone(), fog: (scene.fog as FogExp2).density, fov: camera.fov };
     tween.current = { from, to, t: 0 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, seq]);
+  }, [view, seq, landing]);
 
   function apply(a: Pose, k: number, b: Pose) {
     camera.position.lerpVectors(a.position, b.position, k);
@@ -112,8 +123,24 @@ export function CameraRig() {
     }
   }
 
-  useFrame((_, dt) => {
+  useFrame(({ clock }, dt) => {
     const tw = tween.current;
+    if (!tw && landing) {
+      // Centre the projection on the landing's framed window, so the shot is composed for it.
+      const win = document.querySelector("[data-landing-window]")?.getBoundingClientRect();
+      if (win && win.width > 0) {
+        const dx = win.left + win.width / 2 - size.width / 2;
+        const dy = win.top + win.height / 2 - size.height / 2;
+        camera.setViewOffset(size.width, size.height, -dx, -dy, size.width, size.height);
+      }
+      // A slow drift (all offsets start at 0, so there is no jump on the first frame).
+      const t = REDUCED_MOTION ? 0 : clock.elapsedTime;
+      camera.position.copy(LANDING.position).add(tmpDrift.set(2.5 * Math.sin(t * 0.07), 0.8 * Math.sin(t * 0.05), 1.2 * Math.sin(t * 0.09)));
+      camera.lookAt(LANDING.target);
+      target.copy(LANDING.target);
+      return;
+    }
+    if (!landing && camera.view?.enabled) camera.clearViewOffset();
     if (!tw) return;
     tw.t = Math.min(1, tw.t + dt / EASE_S);
     apply(tw.from, MathUtils.smootherstep(tw.t, 0, 1), tw.to);

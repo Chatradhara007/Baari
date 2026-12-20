@@ -38,7 +38,7 @@ const LANE_W = 6;
 export const MOON_DIR = new Vector3(10, 30, -20).normalize();
 const SKY_R = 1500;
 /** FOG_COLOR in Street.tsx (not imported: Street imports this file). Mountain feet fade into it. */
-const FOG_HEX = "#9AA7B5";
+const FOG_HEX = "#7A8DA8";
 
 /** Paints every vertex of a geometry one colour (non-indexed or indexed both fine). */
 function tint(g: BufferGeometry, color: Color | string): BufferGeometry {
