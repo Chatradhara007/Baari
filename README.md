@@ -2,7 +2,7 @@
 
 **When power returns on a Kashmir winter night, every heater switches on at once and the transformer trips again. Baari gives each home a turn, coldest first, so the street stays lit.** *Baari* means "your turn".
 
-**[Live app](http://baari-dev-webbucket-m3ng1iehqmfr.s3-website.ap-south-1.amazonaws.com) · [Try it, no login](http://baari-dev-webbucket-m3ng1iehqmfr.s3-website.ap-south-1.amazonaws.com/#lab) · [Telegram bot @WinterBaariBot](https://t.me/WinterBaariBot)**
+**[▶ Watch the demo video](https://youtu.be/8oDhMD1o6ls) · [Live app](http://baari-dev-webbucket-m3ng1iehqmfr.s3-website.ap-south-1.amazonaws.com) · [Try it, no login](http://baari-dev-webbucket-m3ng1iehqmfr.s3-website.ap-south-1.amazonaws.com/#lab) · [Telegram bot @WinterBaariBot](https://t.me/WinterBaariBot)**
 
 > 7 PM on a January night in Pulwama. Shabnam's father sleeps on an oxygen concentrator *(Shabnam and her street are an illustration)*. The power has been off for three hours. When it comes back, every home on the lane switches its heater on in the same second. Fifteen minutes later the transformer trips, the concentrator stops, and the lane is dark again, colder than before. With Baari, her concentrator is registered and never switched off, and the heaters on her lane take turns so the transformer holds.
 
